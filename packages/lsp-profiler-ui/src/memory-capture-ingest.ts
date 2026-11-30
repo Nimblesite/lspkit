@@ -9,7 +9,7 @@ import { LSP_MEM_CMD } from "./memory-capture-ids";
 import type { LspClient } from "./memory-capture-types";
 import { delay } from "./timeouts";
 
-/** [PROF-PY-MEMORY-FINAL] How long to wait for the at-exit snapshot file after the
+/** [PROF-COURIER-FINAL] How long to wait for the at-exit snapshot file after the
  *  program exits (covers the terminate-event/final-flush race), and the poll
  *  cadence while waiting. */
 const FINAL_SNAPSHOT_WAIT_MS = 3000;
@@ -23,7 +23,7 @@ export async function ingestOutput(client: LspClient, memorySessionId: string, o
 
 /**
  * Read the debuggee's at-exit snapshot payload, deleting the file once it is read
- * intact ([PROF-PY-MEMORY-FINAL]). The debuggee writes atomically (sibling temp +
+ * intact ([PROF-COURIER-FINAL]). The debuggee writes atomically (sibling temp +
  * `os.replace`), so a readable marker-bearing file is whole. A short poll covers
  * the terminate-event/flush race. The file is unlinked ONLY once a complete
  * (marker-bearing) payload is read — a missing or marker-less read is never

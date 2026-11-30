@@ -4,7 +4,7 @@
  *
  * Owns the `<prefix>.profiler.memory*` command registrations and the memory
  * status-bar indicator. Starting lives in [`memory-start.ts`](./memory-start.ts),
- * stopping and the at-exit finalisation ([PROF-PY-MEMORY-FINAL]) in
+ * stopping and the at-exit finalisation ([PROF-COURIER-FINAL]) in
  * [`memory-finalize.ts`](./memory-finalize.ts), the editor-as-courier round-trip
  * and result presentation in [`memory-capture.ts`](./memory-capture.ts), the
  * reference-graph type picker in [`memory-ref-picker.ts`](./memory-ref-picker.ts)

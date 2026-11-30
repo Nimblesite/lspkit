@@ -28,7 +28,7 @@ import { POLL_INTERVAL_MS, STARTUP_TIMEOUT_MS, WAIT_MS, delay } from "./timeouts
 const MARKER_PREFIX = "__LSPPROF_";
 
 /** Marker a memory script prints when it hands its (large) payload back via a
- *  temp file instead of stdout — see [PROF-PY-MEMORY-COURIER] and
+ *  temp file instead of stdout — see [PROF-COURIER-PAYLOAD] and
  *  `scripts.rs::emit_via_file_helper`. The text after it is the file path. */
 const FILE_PAYLOAD_MARKER = "__LSPPROF_MEM_FILE__";
 /**
@@ -61,7 +61,7 @@ const MARKER_POLL_MS = 25;
  *  The snapshot/diff evaluate returns as soon as the C-level capture is done
  *  (so it never stalls past pydevd's 3 s evaluation budget); the per-trace
  *  aggregation happens on a debuggee worker thread and can take a while on
- *  multi-million-trace heaps ([PROF-PY-MEMORY-COURIER]). */
+ *  multi-million-trace heaps ([PROF-COURIER-PAYLOAD]). */
 const FILE_PAYLOAD_WAIT_MS = 60_000;
 /** Poll interval while the payload file is still an empty reservation. */
 const FILE_PAYLOAD_POLL_MS = 100;
@@ -115,7 +115,7 @@ async function recoverPrinted(session: vscode.DebugSession, cursor: number, dire
  * Resolve a file-handoff payload. Large memory snapshots are written to a temp
  * file by the injection script — which prints only `__LSPPROF_MEM_FILE__<path>`
  * — because debugpy truncates a single `print()` at ~20 KB
- * ([PROF-PY-MEMORY-COURIER]). When that marker is present, read the file (the
+ * ([PROF-COURIER-PAYLOAD]). When that marker is present, read the file (the
  * real `__LSPPROF_MEM*__ + json` payload), delete it, and return its contents.
  * Anything else (CPU acks, small OK markers) passes through untouched.
  *

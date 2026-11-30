@@ -4,12 +4,16 @@
 
 lsp-profiler gives any language server CPU and memory profiling, and gives any IDE extension one UI to drive it. It has two halves:
 
-- **A Rust layer over profiling tools.** Each tool (py-spy, the .NET EventPipe/ClrMD engine, a debuggee-side script, a future native sampler) sits behind a backend trait. Above the backends, one engine does the rest:
+- **A Rust layer over profiling tools.** Each tool (an out-of-process sampler, a runtime's diagnostics engine, a debuggee-side script) sits behind a backend trait, implemented by a runtime adapter that lives in the language server ([PROF-ADAPTERS-EXTERNAL]). Above the backends, one engine does the rest:
   - it owns sessions, aggregation, hotspot and leak scoring, and exports;
   - it produces everything the editor shows, already resolved and ranked.
 - **A UI library for IDE extensions.** It renders what the Rust layer produces and forwards the user's actions back. It contains no profiling logic and no knowledge of which language or tool is underneath.
 
 Wherever LSP has a message for something, lsp-profiler uses it ([PROF-LSP]). That lets editors without the UI library still get profiling through their stock LSP client.
+
+## [PROF-ADAPTERS-EXTERNAL] Runtime adapters live in the language server
+
+🛑 lspkit ships no language-specific profiler code. A runtime adapter for one language implements `lsp_profiler::runtime::Runtime` (with its `CpuBackend` and `MemoryBackend`) and lives in the repo of the language server that needs it, together with any engine, helper, scripts and test fixtures it uses. SharpLsp owns the .NET adapter and its engine; Osprey owns its native runtime. The language server depends on `lsp-profiler` from crates.io and `@nimblesite/lsp-profiler-ui` from npm, never on this repository's source. Everything in this spec outside a runtime adapter is language-neutral and stays here.
 
 ## [PROF-INVARIANTS] Hard invariants
 
@@ -26,9 +30,9 @@ A change that violates one of these is wrong, whatever else it achieves.
 
   Scraping human-readable console output (for example SOS `dumpheap` tables) is not a backend.
 - **No unwrap, no panic on a live path.** Every failure returns a [PROF-ERRORS] error.
-- **Language glue lives only in a runtime crate**: `lsp-profiler-<runtime>` plus that runtime's own tool sources.
-- **Every language gets the same profiler.** C#, F#, Python, Dart, Rust: each is one runtime crate behind the traits, and nothing above them — the service, the wire, the LSP surface, the UI library, the tests of those layers — changes per language. A feature that works for one runtime and is absent for another is either a capability flag that runtime reports, or a defect. Languages that share a runtime (C# and F# on the CLR) share the crate.
-- **The UI tests move with the UI.** Every test Basilisk's extension had for a screen the library owns runs in the library against a mock server, and every server-backed test runs in each host against that host's real targets, asserting the same behaviour. A host never writes its own copy of a library screen or its tests.
+- **Language glue lives only in a runtime adapter**, in the language server's own repo ([PROF-ADAPTERS-EXTERNAL]).
+- **Every language gets the same profiler.** C#, F#, Python, Dart, Rust: each is one runtime adapter behind the traits, and nothing above them — the service, the wire, the LSP surface, the UI library, the tests of those layers — changes per language. A feature that works for one runtime and is absent for another is either a capability flag that runtime reports, or a defect. Languages that share a runtime (C# and F# on the CLR) share the adapter.
+- **The UI tests move with the UI.** Every test a host's extension has for a screen the library owns runs in the library against a mock server, and every server-backed test runs in each host against that host's real targets, asserting the same behaviour. A host never writes its own copy of a library screen or its tests.
 
 ### [PROF-PATHS] Paths and file URIs
 
@@ -50,34 +54,24 @@ flowchart LR
     subgraph Server["Language server (host)"]
         Host["host routing<br/>[PROF-HOST]"]
         Service["ProfilerService<br/>sessions · aggregation · scoring · export"]
-        subgraph Runtimes["Runtime crates"]
-            Dotnet["lsp-profiler-dotnet"]
-            Python["lsp-profiler-python (parked)"]
-        end
+        Adapter["runtime adapter<br/>(the host's own code)"]
     end
-    Engine["lsp-profiler-dotnet-engine<br/>EventPipe · TraceEvent · ClrMD"]
-    PySpy["py-spy"]
+    Tool["runtime tool<br/>engine · sampler · helper"]
     Target["Target process"]
 
     UI -- "workspace/executeCommand" --> Client
     Client <-- "LSP" --> Host
     Host --> Service
-    Service --> Dotnet
-    Service --> Python
-    Dotnet -- "spawn · NDJSON" --> Engine
-    Python --> PySpy
-    Engine -- "diagnostics IPC" --> Target
-    PySpy --> Target
+    Service --> Adapter
+    Adapter -- "spawn · NDJSON" --> Tool
+    Tool --> Target
     UI -- "evaluate script" --> DAP
 ```
 
 | Component | Location | Role |
 |---|---|---|
 | `lsp-profiler` | `crates/lsp-profiler` | Core engine: runtime traits, sessions, aggregation, exports, memory scoring, the service |
-| `lsp-profiler-dotnet` | `crates/lsp-profiler-dotnet` | .NET runtime: process classification, engine driver, mapping engine output to the neutral model |
-| `lsp-profiler-dotnet-engine` | `dotnet/LspProfiler.DotNet.Engine` | C# tool that does the .NET capture and analysis ([PROF-DOTNET-ENGINE]) |
-| `lsp-profiler-python` | `crates/lsp-profiler-python` | Python runtime (parked, [PROF-PY]) |
-| `lsp-profiler-helper` | `crates/lsp-profiler-python/src/bin/lsp-profiler-helper` | Elevated macOS sampling helper (parked with Python, [PROF-HELPER-PROTOCOL]) |
+| runtime adapter | the language server's repo | Process classification, the runtime's tool driver, mapping tool output to the neutral model ([PROF-ADAPTERS-EXTERNAL]) |
 | `lsp-profiler-ui` | `packages/lsp-profiler-ui` | TypeScript UI library for VS Code-family editors ([PROF-UI]) |
 
 ## [PROF-LSP] LSP mapping
@@ -297,7 +291,7 @@ Diagnostics are not part of the report. They reach the editor only through LSP (
 
 ### [PROF-CPU-COOPERATIVE] Cooperative sampling
 
-When the target cannot be attached from outside, the editor injects the runtime's `cooperative_script` at a debug pause. Today that case is macOS without the elevated helper, for a runtime that advertises `cooperative`. A runtime that samples itself, such as .NET over EventPipe, attaches to a debug-launched program on every platform, once the debuggee reports its process.
+When the target cannot be attached from outside, the editor injects the runtime's `cooperative_script` at a debug pause. Today that case is macOS without the elevated helper, for a runtime that advertises `cooperative`. A runtime that samples itself, such as one reading a runtime event stream, attaches to a debug-launched program on every platform, once the debuggee reports its process.
 
 The script appends ticks to a minted file, framed one JSON array per line:
 
@@ -427,7 +421,7 @@ Runtimes use one of two modes:
 
 `MemorySessionManager` owns per-session state: the runtime, the PID, the baseline snapshot, leak history and the timeline. Sessions are independent of CPU sessions.
 
-A session leaves the manager through `memory.stop`, through eviction once more than 32 are open, or at service shutdown. Every path calls the backend's `stop`, so backend state such as the .NET heap graphs on disk goes with the session.
+A session leaves the manager through `memory.stop`, through eviction once more than 32 are open, or at service shutdown. Every path calls the backend's `stop`, so backend state such as heap graphs on disk goes with the session.
 
 ### [PROF-MEMORY-START] Start
 
@@ -443,7 +437,7 @@ The `snapshot`, `diff`, `references`, `objectsByType`, `gcCollect` and `stop` co
 
 ### [PROF-MEMORY-STOP] Stop
 
-A step can wait on its target indefinitely: a direct runtime reads the live heap, which a frozen, paused or dying program never yields. `stop` never waits on that. It first ends every step in flight on the session, the way cancellation does ([PROF-HOST-CANCEL]): the step's future is dropped, which terminates every tool it started and leaves the target running. Each such step answers `OTHER`, "memory session `<id>` stopped before the step finished". `stop` answers only once every one of them has answered, then the runtime releases the session (the .NET runtime deletes its graphs) and the session closes. A step that arrives while the session is stopping is refused the same way; one that arrives after is an unknown session. Stopping one session never touches another's steps.
+A step can wait on its target indefinitely: a direct runtime reads the live heap, which a frozen, paused or dying program never yields. `stop` never waits on that. It first ends every step in flight on the session, the way cancellation does ([PROF-HOST-CANCEL]): the step's future is dropped, which terminates every tool it started and leaves the target running. Each such step answers `OTHER`, "memory session `<id>` stopped before the step finished". `stop` answers only once every one of them has answered, then the runtime releases the session (deleting any graphs it keeps) and the session closes. A step that arrives while the session is stopping is refused the same way; one that arrives after is an unknown session. Stopping one session never touches another's steps.
 
 An editor tracking on a timer ([PROF-UI-AUTOPILOT]) relies on this: a capture still in flight when tracking stops answers at once, so it never holds the next session's captures back.
 
@@ -507,7 +501,7 @@ Each snapshot writes a V8 `.heapprofile` built from its sites and tracebacks, fo
 
 Every backend maps its tool's failures to these kinds. A tool's raw output is logged at `warn` only when it contains no file contents and no PII. It is never parsed to produce an error kind.
 
-A backend decides `UNSUPPORTED_RUNTIME` for a live process with no diagnostics endpoint before any connection attempt, never by letting a connect timeout surface as `ATTACH_FAILED` ([PROF-DOTNET-ENGINE-ENDPOINT]).
+A backend decides `UNSUPPORTED_RUNTIME` for a live process with no diagnostics endpoint before any connection attempt, never by letting a connect timeout surface as `ATTACH_FAILED`.
 
 ## [PROF-HOST] Hosting in a language server
 
@@ -577,7 +571,7 @@ Views, decorations, context keys and the status item are effects over signals. A
 
 ### [PROF-UI-IDS] IDs
 
-Every view ID, command ID, context key, configuration section and webview type is `<prefix>.profiler.*`. Two hosts in one editor (for example Basilisk and SharpLsp) coexist.
+Every view ID, command ID, context key, configuration section and webview type is `<prefix>.profiler.*`. Two hosts in one editor (for example SharpLsp and Osprey) coexist.
 
 ### [PROF-UI-CAPABILITIES] Capability gating
 
@@ -680,197 +674,21 @@ Watch/Variables actions carry the adapter's expression, type, value and session 
 
 The same `testing/webview-contract` module runs inside both SharpLsp and Osprey. It covers CSP, hostile payloads, memory/retention presentation, singleton handlers, theme support, host palettes and debugger selection boundaries. `testing/cpu-capture-contract` drives each host's real runtime capture and checks attribution, Speedscope/V8 exports, interactive controls and source navigation. Runtime-specific capture and debugger tests remain alongside these contracts; sharing UI tests is not proof of backend parity.
 
-## [PROF-DOTNET] .NET runtime
+## [PROF-COURIER] Debuggee courier scripts
 
-Runtime ID `dotnet`, display name ".NET". The `lsp-profiler-dotnet` crate drives `lsp-profiler-dotnet-engine`. The engine is the only code that touches .NET diagnostics APIs.
+A runtime that advertises `cooperative`, or a memory mode that works inside the debuggee, supplies scripts the editor evaluates through the debug adapter. Their output is framed by `__LSPPROF_*` markers.
 
-| Capability | Value |
-|---|---|
-| CPU `live_progress` | true: the count follows each finished segment, a segment behind ([PROF-DOTNET-CPU]) |
-| CPU `line_level` | true: frames carry file and line from portable PDBs |
-| CPU `native_frames` | true, on request |
-| CPU `cooperative` | false |
-| Memory `mode` | Direct |
-| Memory `allocation_sites` | false: memory is attributed to types, anchored at the type's declaration, or where the code constructs it ([PROF-DOTNET-SOURCE]) |
-| Memory `references`, `objects_by_type`, `gc_collect` | true |
+### [PROF-COURIER-PAYLOAD] Large payloads
 
-### [PROF-DOTNET-PROCESSES] Classification
+A script hands a large payload back through a minted file that it publishes atomically, printing only the `__LSPPROF_MEM_FILE__<path>` marker. The editor reads the file once it is non-empty, deletes it and ingests the payload.
 
-A process is .NET when either holds:
+### [PROF-COURIER-INGEST] Ingest markers
 
-- its executable is the `dotnet` muxer; the entry is the first `.dll` argument;
-- it is an apphost with a sibling `<name>.runtimeconfig.json`.
+The editor dispatches evaluated output by its marker.
 
-Relative executable and assembly paths resolve against the target process's working directory before probing for runtime files. The profiler's own working directory never determines another process's classification.
+### [PROF-COURIER-FINAL] Final snapshot
 
-The runtime version is read from that runtimeconfig by deserializing it: `runtimeOptions.framework(s)[].version`, otherwise `tfm`. A process with no diagnostics endpoint is listed as unattachable, with the reason that diagnostics are disabled or the runtime has not started. On Unix the endpoint is `dotnet-diagnostic-<pid>-*` in the temp directory; on Windows it is the `dotnet-diagnostic-<pid>` named pipe.
-
-### [PROF-DOTNET-ENGINE] Engine
-
-The engine is a framework-dependent C# executable:
-
-- `net8.0`, `RollForward=LatestMajor`;
-- built on `Microsoft.Diagnostics.NETCore.Client`, `Microsoft.Diagnostics.Tracing.TraceEvent` and `System.Reflection.Metadata`. It never writes or reads a process dump: on macOS the runtime's `createdump` helper hangs without a debugger entitlement, so a dump-based design would not work the same everywhere, which [PROF-INVARIANTS] forbids.
-
-| Command | Does |
-|---|---|
-| `cpu --pid N [--native]` | Sample until a line or EOF arrives on stdin, then symbolize and stream ticks |
-| `snapshot --pid N --graph PATH [--max-types K] [--buffer-mb M]` | Capture the live heap graph over EventPipe, keep it at `PATH`, summarise it. `M` is the session buffer (default 1024) |
-| `analyze --graph PATH [--max-types K]` | Summarise a kept heap graph |
-| `refs --graph PATH --type T [--max-depth D] [--max-nodes N]` | Retention graph for live objects of `T` |
-| `objects --graph PATH --type T [--limit L]` | Largest live objects of `T`, plus the top types |
-| `gc --pid N` | Induce a full blocking collection and report the heap after it |
-
-Every EventPipe session is stopped from the command's own thread, never from inside an event callback: stopping inside the callback deadlocks the event stream.
-
-The exit code is 0 on success. On failure the engine writes exactly one `failure` message and exits 1. Stdout carries only protocol lines. Stderr is for humans and is never parsed.
-
-Explicit PID commands resolve only that target's diagnostics endpoint. They must not enumerate unrelated processes: an unrelated process can exit between discovery and reading its namespace metadata. Real syscall capture must prove that attachment does not read another live runtime's `/proc/<pid>/status`; real process-exit churn must preserve successful target operations and complete heap results. Missing targets, unavailable endpoints and permission failures retain their classified errors.
-
-### [PROF-DOTNET-ENGINE-ENDPOINT] Endpoint decision
-
-An explicit-PID command decides, before constructing a diagnostics client, whether the target advertises its .NET diagnostics endpoint. On Windows the endpoint is the `dotnet-diagnostic-<pid>` named pipe; on Unix it is a `dotnet-diagnostic-<pid>-*-socket` in the platform temp directory, or `/tmp`. A target whose endpoint is absent answers `UnsupportedRuntime` immediately, well under the client's connect timeout — never by waiting for a connection that cannot be made. The decision matches only the target's endpoint name in that namespace and reads no other process's metadata. When the endpoint namespace cannot be enumerated (for example a permission failure), the command fails open and lets the attach itself surface the classified permission or endpoint error.
-
-### [PROF-DOTNET-ENGINE-LOCATE] Locating the engine
-
-The crate looks for the engine in three places, in order:
-
-1. the configured path;
-2. `LSP_PROFILER_DOTNET_ENGINE`;
-3. `lsp-profiler-dotnet-engine/` next to the host executable.
-
-It runs the engine with a .NET 8+ host. A missing engine or runtime is `TOOL_MISSING`, and the message names what to install.
-
-### [PROF-DOTNET-ENGINE-PROTOCOL] Engine protocol
-
-The engine writes NDJSON, one object per line. Fields are snake_case, and a `kind` discriminator names each message.
-
-| `kind` | Fields | When |
-|---|---|---|
-| `attached` | `pid`, `runtime_version?` | The CPU session is recording |
-| `frames` | `items: [{name, file?, line?, module?}]` | New frame-table entries. IDs continue from the previous message |
-| `ticks` | `items: [{weight_ms, threads: [{tid, active, stack: [frame id, leaf first]}]}]` | A batch of ticks; always preceded by the frames they use |
-| `flushed` | — | Every tick preceding the CPU snapshot command has been sent |
-| `stopped` | `tick_count` | Every tick has been sent |
-| `snapshot` | `graph_path`, `live_bytes`, `live_objects`, `heap_bytes`, `generation_bytes[gen0, gen1, gen2, loh, poh]`, `types: [{type_name, count, size_bytes, file?, line?}]` | Heap summary |
-| `refs` | `nodes`, `edges`, `truncated` | Retention graph |
-| `objects` | `type_name`, `total_count`, `total_bytes`, `items`, `type_summary` | Objects of a type |
-| `gc` | `observed`, `heap_bytes_after`, `generation_bytes` | Induced collection |
-| `failure` | `error_kind` (`ProcessNotFound`, `UnsupportedRuntime`, `PermissionDenied`, `AttachFailed`, `Failed`), `message` | The command failed |
-
-The crate maps `error_kind` one-to-one onto [PROF-ERRORS].
-
-### [PROF-DOTNET-CPU] CPU capture
-
-The engine opens an EventPipe session with rundown and a 256 MB buffer. It enables only `Microsoft-DotNETCore-SampleProfiler`, which samples every managed thread each millisecond; the rundown that ends each segment names its methods, modules and IL-to-native maps. It never enables `Microsoft-Windows-DotNETRuntime`: while any session does, the runtime keeps its list of the types it has already logged, so a heap snapshot ([PROF-DOTNET-HEAP-CAPTURE]) taken during the CPU session would report every type an earlier snapshot named as a bare address.
-
-Recording runs in segments, each its own session recorded to a temporary `.nettrace` that is deleted with its `.etlx` on every exit path. The first segment lasts 500 ms and each next one doubles, up to 10 s. A segment ends with its rundown, so its frames can be named. The next segment starts before the last one is symbolized, so the gap between them is only the rundown. Ticks therefore stream a segment behind:
-
-- `cpu.snapshot` sends `snapshot` on stdin, closes the current segment, and drains through the engine's `flushed` acknowledgement; the next segment keeps recording while symbolization finishes;
-- a target that exits keeps every segment it finished. Its last segment never got a rundown, so its frames cannot be named and it is dropped.
-
-The backend reports `live_progress`: each finished segment's ticks advance the session's count, so the count runs a segment behind. `stop` or EOF on stdin ends the recording. The crate's finish timeout covers symbolizing the last segment and bounds an explicit snapshot barrier.
-
-### [PROF-DOTNET-CPU-SYMBOLS] Symbolization
-
-`TraceLog` converts the trace. A `SymbolReader`, whose path is only the directories the trace's modules were loaded from, resolves each managed frame to its method and its PDB `file`:`line`. Native frames are kept only with `--native`.
-
-A sample can land in code the compiler hid. F# compiles a `match`'s decision tree to hidden sequence points, and the reader gives those, like a prolog, no line. Such a frame takes its method's nearest visible sequence point at or before its IL offset, or the method's first visible point when none comes before, read from the same PDB. It keeps its method's file, so a function never splits into a located entry and an unlocated twin. A method with no visible sequence point, such as a compiler-generated closure, stays unlocated.
-
-Thread samples are grouped into ticks:
-
-- A new tick starts when a thread repeats or more than 0.5 ms passes.
-- A tick's weight is the gap to the next tick, capped at 10 ms.
-- A thread is active when its sample type is managed execution.
-
-### [PROF-DOTNET-HEAP-CAPTURE] Heap capture
-
-A snapshot is an EventPipe session on `Microsoft-Windows-DotNETRuntime` at Verbose with the keywords `GC`, `Loader`, `Type`, `GCHeapDump`, `GCHeapCollect` and `GCHeapAndTypeNames`, plus rundown. Enabling them makes the runtime perform a full collection and report every surviving object (`GCBulkNode`), reference (`GCBulkEdge`, in node order), root (`GCBulkRootEdge`, `GCBulkRootStaticVar`) and type (`TypeBulkType`); module load and rundown events give each type's assembly path. The engine waits for the induced collection's `GCStop` and the `GCHeapStats` after it (generation sizes), then stops the session. No pause, no dump and no debugger permission are involved, which keeps the capture identical on macOS, Linux and Windows.
-
-The engine stops waiting as soon as the event stream ends, whatever it was waiting for: a stream that ends took its session with it, because the target exited, and nothing is left to stop. Waiting on would only sit out the deadline. Any failure of a command whose target is no longer running is `ProcessNotFound` ("process `<pid>` is not running"), whatever broke first: a stream cut off mid-read, or a session that ended before its collection.
-
-The runtime emits the whole heap in one burst during that collection, faster than any reader drains it, so the session buffer must hold the burst. It is 1024 MB, which holds about fourteen million objects. The 256 MB default lost events from about six million. If EventPipe still reports lost events, the snapshot fails (`Failed`) with a message naming how many events were dropped and the buffer size, and no graph is kept. Lost edges cut live objects off from their roots, so a partial graph would report a leaking heap as nearly empty.
-
-### [PROF-DOTNET-HEAP-GRAPH] Heap graph
-
-The captured graph is one JSON file of parallel arrays: types (`name`, `module`), node addresses, sizes and type indices, edge starts/counts and targets, roots (`node`, `kind`, `label`) and generation bytes. Generic names are closed over their arguments (`List`1[App.Payload]`), arrays as `Element[]`. A nested type is named with its declaring chain (`App.Shape+Circle`). The runtime reports only its simple name (`Circle`), so the engine reads the chain from the module's metadata through the type's token. Every F# union case with fields is a nested type, so without this a union case would appear as a bare word with no location. A static root is labelled `static <field>`: the runtime reports a static root's field name and the value's type, not its declaring type. An F# module value `name` lives in a field named `name@<line>`; the label drops the `@<line>` suffix, so it reads `static name`, as in source. The file is the snapshot artifact a memory session keeps between steps, so `refs` and `objects` re-open it instead of touching the target again.
-
-### [PROF-DOTNET-HEAP-MARK] Live heap
-
-The runtime only reports objects that survived the snapshot's collection, but the engine still marks from the roots: static roots are claimed first, so a `static <field>` label wins over an anonymous handle, then every other root. The marking is breadth-first through references. Each node's first parent link is its shortest retention path, and the retention graph for a type is the union of its instances' paths, walked holder by holder until a root or the depth limit. Targets take at most a quarter of the node budget so their holders stay visible.
-
-### [PROF-DOTNET-SOURCE] Type locations
-
-A type's location is the lowest non-hidden sequence point among its methods, read from the assembly's portable PDB. Memory findings about a type anchor there.
-
-Every member F# generates for a record, a union or a union case has only hidden sequence points, so those types have no such point. They anchor instead at the lowest point, in the assembly's own code, where they are constructed:
-
-- a `newobj` of one of the type's constructors (records, closures, anonymous records), including a generic type's constructor reached through a member reference;
-- a call to the static `New<Case>` factory F# emits on a union. It constructs the nested `Case` class, or the union itself for a single-case union.
-
-Only methods with visible sequence points are searched, so the generated factories themselves never count. Types without a PDB, such as the framework's, have no location and appear by name only. A location is a file on this machine: a PDB names the documents it was built from, and a package's (FSharp.Core embeds one) names its build server's checkout, so a type whose sequence points all sit in documents absent here has no location either. An array (`Element[]`, `Element[,]`) is the runtime's own type, built wherever a collection grows, so it has no location whatever its element type: a `ResizeArray<Order>` keeps its `Order[]` after `Clear()`, and that array must never paint the line that builds an `Order`.
-
-### [PROF-DOTNET-MEMORY] Memory steps
-
-| Step | Engine | Payload |
-|---|---|---|
-| `start` | none | `Ack` |
-| `snapshot` | `snapshot` | `Snapshot`; sites are live types anchored at their declaration |
-| `diff` | `snapshot` | `Compare` |
-| `references` | `refs` on the latest graph | `Refs`; an error before any snapshot |
-| `objectsByType` | `objects` on the latest graph | `Objects`; the summary ranks the twenty largest types, then adds the requested type's own row when it is too small to rank; an error before any snapshot |
-| `gcCollect` | `gc` | `Gc`; `collected` is 1 when a collection was observed, `freed_bytes` is the drop against the last known heap size |
-| `stop` | none | `Ack`; deletes the session's graphs |
-
-Graphs live under `<output_dir>/heap-<session>/snapshot-<n>.heapgraph.json`. A graph of half a million objects is about 16 MB. Only the latest graph is ever read, so each `snapshot` or `diff` deletes the graph it supersedes once the new one is kept: a session polled for days holds one graph on disk.
-
-### [PROF-DOTNET-GC] Induced collection
-
-An EventPipe session with the GC keyword plus `GCHeapCollect` makes the runtime perform a full blocking collection. The engine waits for the collection's `GCStop` and the `GCHeapStats` after it (two seconds of grace), then reports the generation sizes. `observed: false` means no collection completed before the timeout. A stream that ends first, because the target exited, is `ProcessNotFound`, not an unobserved collection ([PROF-DOTNET-HEAP-CAPTURE]).
-
-### [PROF-DOTNET-PERMISSIONS] Permissions
-
-Same-user processes attach through the diagnostics IPC without elevation. Another user's process returns `PERMISSION_DENIED`, because its endpoint lives under that user's temp directory or ACL. A process started with `DOTNET_EnableDiagnostics=0` returns `UNSUPPORTED_RUNTIME`, with the reason. No step needs a debugger entitlement, `ptrace` or a process dump: CPU sampling and heap capture both ride the IPC channel the runtime opens for its own diagnostics.
-
-## [PROF-PY] Python runtime (parked)
-
-Runtime ID `python`. The code moved from Basilisk into `crates/lsp-profiler-python`, which also hosts the `lsp-profiler-helper` binary (see [Crate layout](lspkit-spec.md#crate-layout)). It is not a workspace member until it is un-parked. Its citations of the legacy Basilisk IDs map onto the IDs below when it rejoins.
-
-### [PROF-PY-SCAFFOLD] Frame filter
-
-Removes runpy, debugpy/pydevd, the sampler itself and the `threading` bootstrap spine.
-
-### [PROF-PY-PROCESSES] Interpreter detection
-
-Recognises interpreters and probes their versions, with the probing bounded.
-
-### [PROF-PY-CPU-PYSPY] py-spy sampling
-
-CPU sampling through the embedded `py-spy` crate.
-
-### [PROF-PY-CPU-COOPERATIVE] Cooperative sampler
-
-The Python implementation of [PROF-CPU-COOPERATIVE].
-
-### [PROF-PY-PERMISSIONS] Linux permissions
-
-Remedies for ptrace and Yama restrictions.
-
-### [PROF-PY-PERMISSIONS-MACOS] macOS permissions
-
-Remedies for task-port access.
-
-### [PROF-PY-MEMORY-COURIER] Courier scripts
-
-Built on `tracemalloc` and `gc`. Large payloads go through a minted, atomically published file.
-
-### [PROF-PY-MEMORY-INGEST] Ingest markers
-
-Dispatches evaluated output by its marker.
-
-### [PROF-PY-MEMORY-FINAL] Final snapshot
-
-An exit hook writes one last snapshot.
+An exit hook in the debuggee writes one last snapshot, which the editor ingests when the debug session ends.
 
 ### [PROF-HELPER-PROTOCOL] Elevated helper protocol
 
@@ -885,10 +703,7 @@ The server binds the socket before spawning the helper and accepts one stream. I
 
 ## [PROF-TESTING] Testing
 
-- Every backend is tested against a real target process the library owns. Consumer fixtures are never copied in. For .NET the targets are `dotnet/fixtures/HotLeakApp` (C#) and its F# twin `dotnet/fixtures/HotLeakAppFs`: a hot loop in `Hot.Spin` (`Hot.spin`), and a leak of `LeakedPayload` held by the static `LeakCache.Items` (the module value `LeakCache.items`). The F# payload is a record holding a union case and a generic record, which are IL shapes C# never emits. The tests assert:
-  - CPU: a hot line inside `Hot.Spin` at its `Program.cs` line, and inside `Hot.spin` at its `Program.fs` line;
-  - memory: `LeakedPayload` grows across snapshots, reaches Low, Medium then High confidence, and has a retention path ending at root `LeakCache.Items`. In F#, the record, the union case `PayloadKind+Small` and the generic record `Tagged`1[System.Int32]` each anchor at the exact `Program.fs` line that constructs them, and the leak's root is `static items`, with no `@<line>` suffix.
-  - the F# fixture's line protocol (`grow`, `payload`, `blob`, `release all`, `work on|off`, `stats`) makes one shape grow at a time. Tests assert the rest of its zoo: `Order` over `CustomerId`, `OrderLine`, `Priority+Express` and a struct record; `Quote` behind a never-evicting cache; never-removed event-handler closures; a two-node reference cycle rooted at `static cycles`; and retained arrays, which anchor at no source line. A release resets the confidence streak, and one 12 MiB growth is Medium.
+- Every backend is tested against a real target process that the backend's own repo owns ([PROF-ADAPTERS-EXTERNAL]). The language-neutral layers here are tested against the mock runtimes in `crates/lsp-profiler` and the mock server in `packages/lsp-profiler-ui`.
 - Every test asserts a specific outcome. A call that only proves something returned is not a test.
 - The UI library is tested inside VS Code against a mock language server that speaks the wire (`packages/lsp-profiler-ui/src/test/host`): command registration and advertisement, manifest contributions, settings, reactive state and gating, the processes panel, webview CSP and theming, decorations. Server-backed flows (CPU attach to a live process, heap snapshot and diff, retention graph, induced collection, autopilot) are tested in each host's extension suite against that host's real targets; SharpLsp's are `profiler-cpu-e2e.test.ts` and `memory-e2e.test.ts` against `ProfileTarget` and `ProfileLeakTarget`.
 - [PROF-LSP] conformance is tested at the host boundary:
@@ -906,10 +721,9 @@ The server binds the socket before spawning the helper and accepts one stream. I
 | Heap snapshots, compare, leak confidence, retention graph, objects by type, GC | Required |
 | LSP-native surfacing ([PROF-LSP]) | Required |
 | One UI library for every runtime | Required |
-| .NET runtime | Required, first |
-| Python runtime | Parked |
+| Language runtimes | Out of scope: each lives in its language server ([PROF-ADAPTERS-EXTERNAL]) |
 | Native (Rust/C/C++) runtime | Not yet specified |
 | Live runtime metrics (GC rate, allocation rate, thread pool, exceptions) | Not yet specified: a neutral `metrics` capability is needed before any runtime ships one |
 | Opening recorded captures (`.nettrace`, dumps) without a live process | Not yet specified: a neutral `import` command, so recorded files reuse the live pipeline |
 | Inspecting one object's fields | Not yet specified |
-| .NET allocation sites (sampled allocation stacks) | Not yet specified |
+| Allocation sites (sampled allocation stacks) | Not yet specified |

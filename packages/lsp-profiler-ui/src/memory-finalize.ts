@@ -1,4 +1,4 @@
-// Implements [PROF-UI-MEMORY], [PROF-PY-MEMORY-FINAL]. See docs/specs/LSP-PROFILER-SPEC.md
+// Implements [PROF-UI-MEMORY], [PROF-COURIER-FINAL]. See docs/specs/LSP-PROFILER-SPEC.md
 /**
  * Ending memory tracking: a manual stop, and the tracked debug session's end,
  * which turns the run into a visible result. Stopping never silently produces
@@ -29,7 +29,7 @@ import {
  * user stops tracking *mid-run*, the debuggee's `atexit` hook is still armed and
  * will write its file when the program eventually exits; it is deleted on that
  * session's termination so a manual stop never orphans a temp file
- * ([PROF-PY-MEMORY-FINAL]).
+ * ([PROF-COURIER-FINAL]).
  */
 const pendingSnapshotCleanup = new Map<string, string>();
 
@@ -74,7 +74,7 @@ export function handleMemoryStop(store: Store): void {
 
 /**
  * A debug session ended. Only the *tracked* session's end finalises the run
- * ([PROF-PY-MEMORY-FINAL], #146); an unrelated session never tears down live
+ * ([PROF-COURIER-FINAL], #146); an unrelated session never tears down live
  * tracking. A manually stopped session deletes its orphaned at-exit file.
  */
 export function settleMemoryOnSessionEnd(store: Store, session: vscode.DebugSession): void {
@@ -176,7 +176,7 @@ async function presentIngestedSnapshot(client: LanguageClient, memorySessionId: 
 /**
  * A direct runtime's heap is gone once its program has ended, so the run's
  * result is the last snapshot taken while it ran: open it, never nothing
- * ([PROF-PY-MEMORY-FINAL], #146).
+ * ([PROF-COURIER-FINAL], #146).
  */
 function finishDirectRunOnEnd(store: Store): void {
   const last = lastMemorySnapshot();

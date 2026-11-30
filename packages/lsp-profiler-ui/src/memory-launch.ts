@@ -21,7 +21,7 @@ export function trackMemoryOnLaunch(store: Store, session: vscode.DebugSession):
  * ([PROF-UI-MEMORY]), so the launch config sets `stopOnEntry`; the tracker is
  * injected at the entry pause and the debuggee resumed. With a breakpoint set,
  * the autopilot then captures each pass ([PROF-UI-AUTOPILOT]); with none, a
- * final snapshot opens at exit ([PROF-PY-MEMORY-FINAL]).
+ * final snapshot opens at exit ([PROF-COURIER-FINAL]).
  */
 async function startMemoryTrackingOnLaunch(store: Store, session: vscode.DebugSession): Promise<void> {
   if (memoryIsDirectEverywhere(store)) {
@@ -51,7 +51,7 @@ async function trackFromEntryPause(store: Store, report: (message: string) => vo
 /**
  * The outcome, stated up front so the toast never points nowhere: a run with a
  * breakpoint auto-captures each pass ([PROF-UI-AUTOPILOT]); one without
- * finalises at exit ([PROF-PY-MEMORY-FINAL], #146).
+ * finalises at exit ([PROF-COURIER-FINAL], #146).
  */
 function launchTrackingMessage(): string {
   return vscode.debug.breakpoints.length > 0

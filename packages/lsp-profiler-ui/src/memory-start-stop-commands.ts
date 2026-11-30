@@ -25,7 +25,7 @@ export async function runMemoryStartCommand(store: Store, report: (message: stri
 /**
  * The `<prefix>.profiler.memoryStop` body. Stopping never silently produces
  * nothing: it says whether a snapshot was captured, or plainly that none was
- * ([PROF-PY-MEMORY-FINAL], #146). Stopping mid-run leaves the debuggee's
+ * ([PROF-COURIER-FINAL], #146). Stopping mid-run leaves the debuggee's
  * `atexit` hook armed, so the file it will write is scheduled for cleanup.
  */
 export async function runMemoryStopCommand(store: Store): Promise<void> {

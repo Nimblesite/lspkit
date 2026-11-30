@@ -43,7 +43,7 @@ const PROFILER_PATHS = [
   "dotnet/fixtures",
   "docs/models",
   "docs/specs/LSP-PROFILER-SPEC.md",
-  "docs/plans/LSP-PROFILER-PLAN.md",
+  "docs/plans/profiler-plan.md",
   "scripts/typediagram",
 ];
 

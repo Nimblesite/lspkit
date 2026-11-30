@@ -1,6 +1,6 @@
 # [PROF] lsp-profiler Specification
 
-**Plan:** [LSP-PROFILER-PLAN.md](../plans/LSP-PROFILER-PLAN.md) · **Wire model:** [profiler.td](../models/profiler.td) · **Command registry:** [profiler-methods.json](../models/profiler-methods.json)
+**Plan:** [profiler-plan.md](../plans/profiler-plan.md) · **Wire model:** [profiler.td](../models/profiler.td) · **Command registry:** [profiler-methods.json](../models/profiler-methods.json)
 
 lsp-profiler gives any language server CPU and memory profiling, and gives any IDE extension one UI to drive it. It has two halves:
 

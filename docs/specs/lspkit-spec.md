@@ -188,6 +188,9 @@ lspkit runs a **release-only** regime modelled on [Shipwright](https://github.co
   1. `cargo deny check advisories bans licenses sources`.
   2. `npm audit --omit=dev --audit-level=high` for each npm package.
   3. `cargo package --workspace --locked` builds every crate tarball against its siblings.
+  4. `grype` over the release SBOM fails on any high or critical vulnerability, covering the .NET and npm components too.
+  5. `codeql.yml`, called with `gate: true`, scans the tagged SHA and blocks on any High or Critical finding. `[SWR-SEC-CODE-SCANNING]`
+  6. A registry preflight, bound to the `release` environment, logs in to NuGet over OIDC and checks that every npm package exists, so a missing trusted-publishing policy or an unbootstrapped package stops the release before anything publishes.
 
   Every `uses:` is pinned to a 40-character commit SHA. Workflows default to `permissions: contents: read` and elevate per job. Installs are frozen (`npm ci`, `--locked`), and the release job uses no caches.
 - **[REL-GITHUB]** The release attaches every crate tarball, every npm tarball, a CycloneDX SBOM and one `SHA256SUMS` over them all, cosign keyless-signed (`SHA256SUMS.sigstore.json`). Build provenance and the SBOM are attested against `SHA256SUMS`, so consumers can run `gh attestation verify <file> --repo Nimblesite/lspkit`. `[SWR-SEC-CHECKSUM]` `[SWR-SEC-PROVENANCE]` `[SWR-SEC-SBOM]`

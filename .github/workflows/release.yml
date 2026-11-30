@@ -26,8 +26,52 @@ permissions:
   contents: read
 
 jobs:
+  # Scan the exact tagged SHA with the current CodeQL queries; any High or
+  # Critical finding blocks every publish. [SWR-SEC-CODE-SCANNING]
+  codeql-gate:
+    name: CodeQL gate
+    uses: ./.github/workflows/codeql.yml
+    with:
+      gate: true
+    permissions:
+      security-events: write
+      actions: read
+      contents: read
+
+  # Prove every registry will accept this release BEFORE anything publishes, so
+  # a missing nuget.org trusted-publishing policy or an npm package that was
+  # never bootstrapped stops the release instead of leaving it half-published.
+  # The policies are scoped to Environment=release, so this job binds to it.
+  # [REL-OIDC] [SWR-SEC-OIDC-PUBLISH]
+  registry-preflight:
+    name: Registry preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: NuGet login (OIDC trusted publishing)
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: Nimblesite
+
+      # npm attaches a Trusted Publisher only to an existing package; a new one
+      # is bootstrapped once with scripts/bootstrap-npm.sh.
+      - name: npm packages exist
+        run: |
+          set -euo pipefail
+          for package in @nimblesite/lsp-profiler-ui @nimblesite/lspkit-consumer-kit; do
+            npm view "${package}" name >/dev/null || {
+              echo "::error::${package} is not on npm. Run scripts/bootstrap-npm.sh once. [REL-OIDC]"
+              exit 1
+            }
+          done
+
   release:
     name: Release
+    needs: [codeql-gate, registry-preflight]
     runs-on: ubuntu-latest
     # TIMEOUT EXCEPTION: one job stamps, runs the security checks, packages,
     # signs, cuts the GitHub Release and publishes 4 crates, 2 npm packages and
@@ -173,6 +217,18 @@ jobs:
 
       - name: Fill SBOM licenses
         run: python3 scripts/licenses.py sbom "${DIST}/lspkit-sbom.cdx.json"
+
+      # Block on a high or critical vulnerability anywhere in the SBOM,
+      # including the .NET and npm components cargo-deny never sees.
+      # [SWR-SEC-VULN-GATE]
+      - name: Vulnerability gate (grype over the SBOM)
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          sbom: ${{ env.DIST }}/lspkit-sbom.cdx.json
+          severity-cutoff: high
+          fail-build: true
+          output-format: table
+          cache-db: false
 
       - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
 

@@ -6,10 +6,11 @@ import os from "node:os";
 import path from "node:path";
 import { editorPathKey, pathKeyer } from "../../paths";
 
-const FIXTURE_FILES = ["Program.cs", "HotLeakApp.csproj"];
+const FIXTURE_FILES = ["Program.cs", "App.csproj"];
 const LINK_TYPE = process.platform === "win32" ? "junction" : "dir";
 const LINKED_DIRECTORY = "linked-project";
 const TEMPORARY_PREFIX = "profiler-path-";
+const PROJECT_PREFIX = "profiler-project-";
 
 /** Stats for `target`, or `undefined` when nothing is there. */
 async function statsOf(target: string): Promise<Stats | undefined> {
@@ -42,8 +43,15 @@ async function removeLinked(temporary: string, linked: string): Promise<void> {
 }
 
 suite("Editor source paths across symlinks and junctions", () => {
-  const source = path.resolve(__dirname, "../../../../../../dotnet/fixtures/HotLeakApp");
+  let source = "";
   let temporary = "";
+  suiteSetup(async () => {
+    source = await fs.mkdtemp(path.join(os.tmpdir(), PROJECT_PREFIX));
+    await Promise.all(FIXTURE_FILES.map(async (name) => fs.writeFile(path.join(source, name), name)));
+  });
+  suiteTeardown(async () => {
+    await fs.rm(source, { recursive: true, force: true });
+  });
   let linked = "";
   setup(async () => {
     temporary = await fs.mkdtemp(path.join(os.tmpdir(), TEMPORARY_PREFIX));

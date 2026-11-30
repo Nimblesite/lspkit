@@ -1,4 +1,4 @@
-// Tests for [PROF-UI] + [PROF-DOTNET-CPU-SYMBOLS]. See docs/specs/LSP-PROFILER-SPEC.md
+// Tests for [PROF-UI] + [PROF-WIRE]. See docs/specs/LSP-PROFILER-SPEC.md
 /**
  * CPU UI, RUNTIME-NEUTRAL: a hot function the runtime could not place, such as
  * a framework frame (`System.Threading.Thread.StartCallback()`) whose PDB is not

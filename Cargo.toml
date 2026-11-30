@@ -4,10 +4,7 @@ members = [
     "crates/lspkit",
     "crates/lspkit-server",
     "crates/lsp-profiler",
-    "crates/lsp-profiler-dotnet",
 ]
-# Parked profiler runtime: kept with the profiler, not built yet.
-exclude = ["crates/lsp-profiler-python"]
 
 [workspace.package]
 version = "0.0.0-dev"
@@ -161,4 +158,3 @@ stats_alloc = "0.1.10"
 # Versions are the `0.0.0-dev` placeholder; the release stamps the tag into
 # both `[workspace.package].version` and these requirements. [SWR-VERSION-BUILD-STAMPING]
 lspkit = { version = "0.0.0-dev", path = "crates/lspkit" }
-lsp-profiler = { version = "0.0.0-dev", path = "crates/lsp-profiler" }

@@ -1,6 +1,6 @@
 # Release setup
 
-Remaining one-time steps. Trusted Publishers (`Nimblesite/lspkit`, `release.yml`, environment `release`) are already attached to the crates `lsp-profiler`, `lsp-profiler-dotnet`, `lspkit` and `lspkit-server`, and to the npm package `@nimblesite/lsp-profiler-ui`, which also requires 2FA and disallows tokens.
+Remaining one-time steps. Trusted Publishers (`Nimblesite/lspkit`, `release.yml`, environment `release`) are already attached to the crates `lsp-profiler`, `lspkit` and `lspkit-server`, and to the npm package `@nimblesite/lsp-profiler-ui`, which also requires 2FA and disallows tokens.
 
 1. **Delete the absorbed crates** [CRATE-RETIRE], in this order: `lspkit-live`, `lspkit-vfs`, `lspkit-config`, `lspkit-mcp`, `lspkit-sidecar`, `lspkit-treesitter`. Open `https://crates.io/crates/<crate>/settings` → Delete crate, then revoke the bootstrap token.
 2. **GitHub settings:**

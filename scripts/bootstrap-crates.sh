@@ -14,8 +14,8 @@ set -euo pipefail
 # shellcheck source=scripts/bootstrap-common.sh
 source "$(dirname "$0")/bootstrap-common.sh"
 
-readonly NEW_CRATES=(lsp-profiler lsp-profiler-dotnet)
-readonly PUBLISHED_CRATES=(lsp-profiler lsp-profiler-dotnet lspkit lspkit-server)
+readonly NEW_CRATES=(lsp-profiler)
+readonly PUBLISHED_CRATES=(lsp-profiler lspkit lspkit-server)
 readonly API=https://crates.io/api/v1/trusted_publishing/github_configs
 readonly AGENT="lspkit-bootstrap (https://github.com/Nimblesite/lspkit)"
 

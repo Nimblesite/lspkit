@@ -81,9 +81,9 @@ packages/lsp-profiler-ui/src/wire-generated.ts
 # The UI suite's host manifest, written from scripts/contributions.mjs before
 # every `npm test` so it cannot drift from what a real host declares. [PROF-UI-IDS]
 packages/lsp-profiler-ui/src/test/host/package.json
-dotnet/**/bin/
-dotnet/**/obj/
 node_modules/
 packages/*/out/
 packages/*/.vscode-test/
 .deslop/
+# Eleventy output; pages.yml builds it. [REL-PAGES]
+website/_site/

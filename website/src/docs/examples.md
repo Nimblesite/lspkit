@@ -11,7 +11,7 @@ Two language servers run on lspkit today. Both mount the same `lsp-profiler` eng
 
 ## SharpLsp: C# and F#
 
-[SharpLsp](https://sharplsp.dev) is a C# and F# language server for VS Code. Its profiler attaches to any running .NET process through `lsp-profiler-dotnet`, paints hot lines in your code, and ranks leak suspects while the app runs.
+[SharpLsp](https://sharplsp.dev) is a C# and F# language server for VS Code. Its profiler attaches to any running .NET process through its own .NET runtime for `lsp-profiler`, paints hot lines in your code, and ranks leak suspects while the app runs.
 
 {% video "sharplsp-profiler" %}
 

@@ -12,7 +12,6 @@ eleventyNavigation:
 | [`lspkit`](https://crates.io/crates/lspkit) | `EngineApi` and its types, plus the `config`, `vfs` and `sidecar` modules. |
 | [`lspkit-server`](https://crates.io/crates/lspkit-server) | JSON-RPC LSP server scaffolding on `lsp-types`: capabilities, dispatch, URIs, diagnostics, progress, cancellation and live file watching. |
 | [`lsp-profiler`](https://crates.io/crates/lsp-profiler) | Language-neutral CPU and memory profiler for language servers. |
-| [`lsp-profiler-dotnet`](https://crates.io/crates/lsp-profiler-dotnet) | The profiler's .NET runtime, using EventPipe. |
 
 {% shots "sharplsp-processes", "sharplsp-results" %}
 

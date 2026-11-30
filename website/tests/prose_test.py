@@ -125,8 +125,10 @@ class ProsePages(unittest.TestCase):
         home = [a.get("href") for a in Document(OUTPUT / "index.html").attributes("a")]
         self.assertIn(REPO, home)
         for package in ("crates.io/crates/lspkit", "crates.io/crates/lspkit-server", "crates.io/crates/lsp-profiler",
-                        "crates.io/crates/lsp-profiler-dotnet", "npmjs.com/package/@nimblesite/lsp-profiler-ui"):
+                        "npmjs.com/package/@nimblesite/lsp-profiler-ui"):
             self.assertTrue(any(href and href.endswith(package) for href in home), package)
+        # [CRATE-LAYOUT-NO-ADAPTERS]: language adapters live in their language servers, never here.
+        self.assertFalse(any(href and "lsp-profiler-dotnet" in href for href in home))
         journal = self.check_page(OUTPUT / "blog/index.html")
         self.assertTrue(journal.attributes("img"), "Journal needs a real header image")
         self.assertTrue(journal.attributes("h2"), "Post titles need a heading hierarchy")

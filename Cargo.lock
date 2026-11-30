@@ -415,21 +415,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lsp-profiler-dotnet"
-version = "0.0.0-dev"
-dependencies = [
- "async-trait",
- "lsp-profiler",
- "lspkit",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror",
- "tokio",
- "tracing",
-]
-
-[[package]]
 name = "lsp-types"
 version = "0.97.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

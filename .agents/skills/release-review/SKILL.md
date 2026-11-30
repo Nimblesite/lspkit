@@ -26,8 +26,8 @@ Read every changed file in full, the old version beside the new (`git show $T:<p
    - a fix or long-lived structure with no leak regression.
 2. Dispatch, cancellation and JSON-RPC framing (`crates/lspkit-server`), sidecar and correlator (`crates/lspkit`).
 3. Live scheduler, watcher, VFS and position encoding.
-4. Profiler service, sessions and sampler (`crates/lsp-profiler*`), the .NET engine (`dotnet/`), and the profiler UI webviews (`packages/lsp-profiler-ui`).
-5. Release plumbing: `release.yml` and `scripts/release-assets.sh`.
+4. Profiler service, sessions and sampler (`crates/lsp-profiler`) and the profiler UI webviews (`packages/lsp-profiler-ui`).
+5. Release plumbing: `release.yml`, `.github/syft.yaml` and `scripts/licenses.py`.
 
 Every removed guard, error path, bound or default is a suspect. Trace each change to its callers.
 
@@ -48,7 +48,7 @@ Every removed guard, error path, bound or default is a suspect. Trace each chang
 
 ## Legwork
 
-- You may use at most two `pi` sessions (`zai/glm-5.3`). Give each one a single file set, the diff range and concrete questions. Register each on TMC.
+- You may use at most two `pi` sessions (`zai/glm-5.4` or `kimi-coding/k3.1-pro`). Give each one a single file set, the diff range and concrete questions. Register each on TMC.
 - Their output is leads. Confirm every claim in code yourself. Kill a pi that stalls.
 - ❌ Subagents, ❌ worktrees, ❌ edits or commits during the review.
 

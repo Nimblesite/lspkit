@@ -1,9 +1,0 @@
-<Project>
-  <!-- Where a referencing project finds the engine builds after restore:
-       $(LspProfilerDotNetEngineTools)<rid>/lsp-profiler-dotnet-engine[.exe].
-       Read it with `dotnet msbuild -getProperty:LspProfilerDotNetEngineTools`.
-       [PROF-DOTNET-ENGINE-LOCATE] -->
-  <PropertyGroup>
-    <LspProfilerDotNetEngineTools>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'tools'))</LspProfilerDotNetEngineTools>
-  </PropertyGroup>
-</Project>

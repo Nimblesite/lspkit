@@ -52,7 +52,7 @@ Google Trends, 12 months to October 2026, relative interest:
 
 ## Wording
 
-- Use **lspkit** in lowercase, always. The crates are `lspkit`, `lspkit-server`, `lsp-profiler`, `lsp-profiler-dotnet`; the npm package is `@nimblesite/lsp-profiler-ui`.
+- Use **lspkit** in lowercase, always. The crates are `lspkit`, `lspkit-server` and `lsp-profiler`; the npm package is `@nimblesite/lsp-profiler-ui`.
 - Concrete verbs and visible results: "hot lines light up in your code", not "powerful insights".
 - Name SharpLsp and Osprey as examples of what lspkit enables, never as part of lspkit. The crates themselves stay generic and never mention a consumer.
 - No invented adoption numbers, benchmarks or stars. Attach any performance figure to a published measurement.
@@ -61,5 +61,5 @@ Google Trends, 12 months to October 2026, relative interest:
 ## Qualifications to preserve
 
 - lspkit is at 0.x. Public APIs may change between minor versions; say so where stability matters.
-- The profiler runtimes that ship today are .NET (`lsp-profiler-dotnet`) and Osprey's native runtime. `lsp-profiler-python` is parked and unpublished; do not advertise Python profiling.
+- lspkit ships no language runtime for the profiler. Each language server owns its runtime: SharpLsp's .NET runtime and Osprey's native runtime live in those repos. Do not advertise lspkit as profiling any one language.
 - The profiler UI targets VS Code. Other editors speak the same JSON-RPC protocol but have no ready-made UI.

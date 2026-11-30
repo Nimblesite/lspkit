@@ -2,7 +2,7 @@
 
 ## Identity
 
-`lspkit` is a public, fully generic Rust workspace published as four crates — `lspkit`, `lspkit-server`, `lsp-profiler` and `lsp-profiler-dotnet` — that supplies the cross-cutting infrastructure every LSP+MCP server reimplements. Its headline contribution is the **"one engine, two surfaces"** contract: a single `EngineApi` trait that an LSP backend and an MCP server both consume, so live analysis state computed once is vended two ways.
+`lspkit` is a public, fully generic Rust workspace published as three crates (`lspkit`, `lspkit-server` and `lsp-profiler`) and one npm package (`@nimblesite/lsp-profiler-ui`) that supplies the cross-cutting infrastructure every LSP+MCP server reimplements. Its headline contribution is the **"one engine, two surfaces"** contract: a single `EngineApi` trait that an LSP backend and an MCP server both consume, so live analysis state computed once is vended two ways.
 
 ## Hard invariants
 
@@ -18,24 +18,23 @@ These are non-negotiable. Any patch violating one is illegal.
 
 ## Public crate inventory
 
-Four published crates. The split is locked.
+Three published crates. The split is locked.
 
 | Crate | Public surface (intent) |
 |---|---|
 | **lspkit** | Façade. Exposes `EngineApi` trait + `Generation`, `Snapshot<R>`, `GenerationEvent`, `Cause`, `RescanScope`, `RescanTicket` types. Feature `tracing-setup` exposes a stdio-safe `tracing-subscriber` builder. `prelude` module re-exports the headline items. Module `path` is the workspace's only path handling ([PATH-CENTRAL]). Modules `config` (layered TOML loader), `vfs` (concurrent open-document store), `sidecar` (framed IPC transport) and `treesitter` (parse cache, behind the `treesitter` feature). |
 | **lspkit-server** | LSP server scaffolding built on `lsp-types`: Content-Length framing, JSON-RPC request/response/notification dispatcher, capability builder, URI ↔ `PathBuf` conversion (re-exported from `lspkit::path` as `lspkit_server::uri`), workspace-folders abstraction, diagnostics fan-out bus, progress sink, cancellation plumbing. Consumers register handlers; the crate routes them to an `EngineApi` + VFS pair. Modules `live` (file-watcher → debouncer → single-flight scheduler → session lifecycle) and `mcp` (tool adapter, always on; it takes no MCP SDK, since every `rmcp` release pulls unmaintained `chrono`, RUSTSEC-2026-0543). |
 | **lsp-profiler** | Language-neutral CPU and memory profiler core: sessions, hotspots, flame graphs, speedscope/V8 exports, heap snapshots, leak scoring, one JSON-RPC protocol. Spec: [LSP-PROFILER-SPEC.md](LSP-PROFILER-SPEC.md). |
-| **lsp-profiler-dotnet** | The profiler's .NET runtime: EventPipe CPU sampling and heap snapshots through the engine in `dotnet/`. |
 
 ## Crate layout
 
 Implementation tracker: [docs/plans/release-plan.md](../plans/release-plan.md). The layer graph is under [Dependency direction](#dependency-direction-acyclic).
 
-- **[CRATE-LAYOUT]** The workspace publishes exactly four crates in dependency order: `lspkit`, `lsp-profiler`, `lsp-profiler-dotnet`, `lspkit-server`. `lsp-profiler-python` is parked: it stays in the repo, excluded from the workspace and unpublished.
-- **[CRATE-LAYOUT-LAYERS]** `lspkit` is the only L0 crate and has no internal dependencies. `lspkit-server` and `lsp-profiler` are L1 and depend only on `lspkit`. `lsp-profiler-dotnet` is L2 and depends only on `lsp-profiler` and `lspkit`. The profiler tree depends on `lspkit` so that it uses the one path module ([PATH-CENTRAL]).
+- **[CRATE-LAYOUT]** The workspace publishes exactly three crates in dependency order: `lspkit`, `lsp-profiler`, `lspkit-server`.
+- **[CRATE-LAYOUT-NO-ADAPTERS]** 🛑 lspkit holds no language-specific code. A profiler runtime for one language (.NET, Python, …) is an adapter: it implements `lsp-profiler`'s `Runtime` trait (`lsp_profiler::runtime`) and lives in the language server that needs it. SharpLsp owns the .NET adapter and its engine. lspkit never adds an adapter crate, a language engine, language fixtures or a package that ships them.
+- **[CRATE-LAYOUT-LAYERS]** `lspkit` is the only L0 crate and has no internal dependencies. `lspkit-server` and `lsp-profiler` are L1 and depend only on `lspkit`. The profiler tree depends on `lspkit` so that it uses the one path module ([PATH-CENTRAL]).
 - **[CRATE-LAYOUT-MODULES]** Each absorbed crate becomes a top-level module with the same name: `lspkit::config`, `lspkit::vfs`, `lspkit::treesitter`, `lspkit::sidecar`, `lspkit_server::live`, `lspkit_server::mcp`. Each module keeps its absorbed crate's coverage floor as a `<crate>::<module>` key in `coverage-thresholds.json`.
 - **[CRATE-LAYOUT-FEATURES]** Heavy dependency cones are opt-in cargo features, all default off: `lspkit-server/pull` (`salsa`), `lspkit/treesitter` (`tree-sitter`, a C runtime) and `lspkit/tracing-setup` (`tracing-subscriber`). `lspkit::sidecar` is always on; its dependencies are already in `lspkit`'s core.
-- **[CRATE-LAYOUT-HELPER]** `lsp-profiler-helper` is a `[[bin]]` target of `lsp-profiler-python` (`src/bin/lsp-profiler-helper/`), not a crate.
 - **[CRATE-RETIRE]** The six absorbed `lspkit-*` names are already on crates.io at 0.0.1. After the consolidated release ships, delete `lspkit-config`, `lspkit-treesitter`, `lspkit-sidecar`, `lspkit-mcp` and `lspkit-live` on crates.io, and yank `lspkit-vfs` 0.0.1 with a deprecation README pointing to `lspkit::vfs`.
 
 ## Dependency direction (acyclic)
@@ -44,9 +43,6 @@ Implementation tracker: [docs/plans/release-plan.md](../plans/release-plan.md). 
 flowchart TD
     lspkit-server["lspkit-server (L1)"] --> lspkit["lspkit (L0)"]
     lsp-profiler["lsp-profiler (L1)"] --> lspkit
-    lsp-profiler-dotnet["lsp-profiler-dotnet (L2)"] --> lsp-profiler
-    lsp-profiler-dotnet --> lspkit
-    lsp-profiler-python["lsp-profiler-python (L2, parked)"] --> lsp-profiler
 ```
 
 ## `EngineApi` contract
@@ -169,7 +165,7 @@ Language servers run for days, so an allocation retained after the work that nee
 
 ## Release & publishing
 
-lspkit runs a **release-only** regime modelled on [Shipwright](https://github.com/Nimblesite/Shipwright/tree/main/docs/specs) and the AgentPMO repo standard. The one way to ship is to push a version tag: [.github/workflows/release.yml](../../.github/workflows/release.yml) gates the tagged commit, cuts a signed GitHub Release and publishes the four crates to crates.io, every package under `packages/` to npm and the .NET engine to NuGet. Spec IDs below are cited by the workflows and by the plan in [docs/plans/release-plan.md](../plans/release-plan.md).
+lspkit runs a **release-only** regime modelled on [Shipwright](https://github.com/Nimblesite/Shipwright/tree/main/docs/specs) and the AgentPMO repo standard. The one way to ship is to push a version tag: [.github/workflows/release.yml](../../.github/workflows/release.yml) gates the tagged commit, cuts a signed GitHub Release and publishes the three crates to crates.io and every package under `packages/` to npm. Spec IDs below are cited by the workflows and by the plan in [docs/plans/release-plan.md](../plans/release-plan.md).
 
 - **[REL-REGIME]** Workflow triggers are fixed:
 
@@ -178,7 +174,7 @@ lspkit runs a **release-only** regime modelled on [Shipwright](https://github.co
   | `ci.yml` | PR to `main` | `make ci` gate |
   | `supply-chain.yml` | PR to `main`, weekly cron | cargo-deny + osv-scanner |
   | `codeql.yml` | PR to `main`, weekly cron | CodeQL scan |
-  | `release.yml` | push of a `v*` tag | package security checks, GitHub Release, crates.io, npm, NuGet, GitHub Pages |
+  | `release.yml` | push of a `v*` tag | package security checks, GitHub Release, crates.io, npm, GitHub Pages |
   | `dependabot-automerge.yml` | Dependabot PR | sweep the bump into `dependabot-upgrades` |
 
   A push or merge to `main` triggers nothing. Nothing publishes on a schedule, from a branch or from `workflow_dispatch`.
@@ -188,21 +184,16 @@ lspkit runs a **release-only** regime modelled on [Shipwright](https://github.co
   1. `cargo deny check advisories bans licenses sources`.
   2. `npm audit --omit=dev --audit-level=high` for each npm package.
   3. `cargo package --workspace --locked` builds every crate tarball against its siblings.
-  4. `grype` over the release SBOM fails on any high or critical vulnerability, covering the .NET and npm components too.
+  4. `grype` over the release SBOM fails on any high or critical vulnerability, covering the npm components too.
   5. `codeql.yml`, called with `gate: true`, scans the tagged SHA and blocks on any High or Critical finding. `[SWR-SEC-CODE-SCANNING]`
-  6. A registry preflight, bound to the `release` environment, logs in to NuGet over OIDC and checks that every npm package exists, so a missing trusted-publishing policy or an unbootstrapped package stops the release before anything publishes.
 
   Every `uses:` is pinned to a 40-character commit SHA. Workflows default to `permissions: contents: read` and elevate per job. Installs are frozen (`npm ci`, `--locked`), and the release job uses no caches.
 - **[REL-GITHUB]** The release attaches every crate tarball, every npm tarball, a CycloneDX SBOM and one `SHA256SUMS` over them all, cosign keyless-signed (`SHA256SUMS.sigstore.json`). Build provenance and the SBOM are attested against `SHA256SUMS`, so consumers can run `gh attestation verify <file> --repo Nimblesite/lspkit`. `[SWR-SEC-CHECKSUM]` `[SWR-SEC-PROVENANCE]` `[SWR-SEC-SBOM]`
-- **[REL-CONSUMER-ASSETS]** Nothing a consumer needs requires a source checkout or a download: consumers take lspkit only from crates.io, npm and NuGet. Two more packages publish at the release version, and their files also attach to the release, covered by `SHA256SUMS`, cosign and the attestations like every other asset:
-  - **`Nimblesite.LspProfiler.DotNet.Engine`** on NuGet (`scripts/pack-dotnet-engine.sh`): the framework-dependent .NET engine that `lsp-profiler-dotnet` launches, one build per runtime id under `tools/<rid>/` for `linux-x64`, `linux-arm64`, `osx-x64`, `osx-arm64`, `win-x64` and `win-arm64`. After a `PackageReference` and `dotnet restore`, the package's `buildTransitive` props set `LspProfilerDotNetEngineTools` to its `tools/` folder. Ship `tools/<rid>/` beside the language server, or point `LSP_PROFILER_DOTNET_ENGINE` at its executable ([PROF-DOTNET-ENGINE-LOCATE]).
-  - **`@nimblesite/lspkit-consumer-kit`** on npm (`scripts/pack-consumer-kit.sh`): the profiler fixtures (`dotnet/fixtures`, as source) with the `dotnet/Directory.Build.props` they build with, `LSP-PROFILER-SPEC.md`, `LSP-PULL-SPEC.md`, `test-support/` and `scripts/typediagram/run-cli.mjs`. Consumers add it as a dev dependency and read it from `node_modules`.
-
-  CI runs `scripts/consumer-kit-check.sh`, which packs both for `linux-x64` and consumes them as a consumer would: it restores the engine through a `PackageReference` from a feed and checks the `LspProfilerDotNetEngineTools` folder, then installs the kit into a fresh npm project outside the repository and builds every fixture from `node_modules`. The `lsp-profiler-dotnet` e2e suites honour `LSP_PROFILER_DOTNET_ENGINE`, so they run unchanged against a released engine.
-- **[REL-LICENSES]** Every redistributed third-party file carries its license. `cargo deny check licenses` gates the crate graph against the permissive allow-list in `deny.toml`. The engine package ships the binaries of its NuGet dependencies, so `scripts/licenses.py notices` reads each build's `deps.json`, fails the pack unless every library declares an SPDX expression in that allow-list (`MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`), and writes `THIRD-PARTY-NOTICES.md` into the package with each library's copyright, license and own notice files. The consumer kit ships only lspkit's own MIT source. Windows builds drop TraceEvent's `KernelTraceControl.dll`, which serves only ETW kernel merging the engine never does; `msdia140.dll` and `Dia2Lib.dll` stay for `SymbolReader`, under TraceEvent's MIT license. The release SBOM covers what ships (`.github/syft.yaml` leaves out `node_modules` tooling and intermediate build output) and names every component's license: syft looks npm licenses up on the registry, and `scripts/licenses.py sbom` fills Rust crates from `cargo metadata --all-features`, NuGet packages from their restored nuspecs and lspkit's own .NET projects with its MIT license, warning on any it cannot fill.
-- **[REL-OIDC]** crates.io, npm and NuGet all publish through OIDC Trusted Publishing from `release.yml` in the protected `release` environment (`NuGet/login` with the `Nimblesite` nuget.org owner). The repo stores no `CARGO_REGISTRY_TOKEN`, `NPM_TOKEN` or NuGet API key. npm packages also publish with `--provenance`. `[SWR-SEC-OIDC-PUBLISH]`
-- **[REL-ORDER]** Crates publish in dependency order: `lspkit`, `lsp-profiler`, `lsp-profiler-dotnet`, `lspkit-server`. `cargo publish` waits for each crate to appear in the index, so no sleeps are needed. The npm packages (`@nimblesite/lsp-profiler-ui`, `@nimblesite/lspkit-consumer-kit`) publish after the crates, then the NuGet package. Every publish step skips a version that is already on the registry (`dotnet nuget push --skip-duplicate`), so a re-run after a failure partway through is safe.
-- **[REL-METADATA]** Every published crate, npm package and NuGet package declares the MIT license and a repository. The root `LICENSE-MIT` is staged into each crate (`LICENSE-MIT`), each npm package and the NuGet package (`LICENSE`) at publish time, so the declared license ships with the package. `[SWR-REL-LICENSE]`
+- **[REL-CONSUMER-ASSETS]** Consumers take lspkit only from crates.io and npm. They never fetch this repository's source, release assets or test support, and never vendor a copy. A consumer's language adapter, its engine and its fixtures live in the consumer's repo ([CRATE-LAYOUT-NO-ADAPTERS]).
+- **[REL-LICENSES]** Every published file carries its license. `cargo deny check licenses` gates the crate graph against the permissive allow-list in `deny.toml`. The release SBOM covers what ships (`.github/syft.yaml` leaves out `node_modules` tooling and intermediate build output) and names every component's license: syft looks npm licenses up on the registry, and `scripts/licenses.py` fills Rust crates from `cargo metadata --all-features`, warning on any it cannot fill.
+- **[REL-OIDC]** crates.io and npm both publish through OIDC Trusted Publishing from `release.yml` in the protected `release` environment. The repo stores no `CARGO_REGISTRY_TOKEN` or `NPM_TOKEN`. npm packages also publish with `--provenance`. `[SWR-SEC-OIDC-PUBLISH]`
+- **[REL-ORDER]** Crates publish in dependency order: `lspkit`, `lsp-profiler`, `lspkit-server`. `cargo publish` waits for each crate to appear in the index, so no sleeps are needed. The npm package `@nimblesite/lsp-profiler-ui` publishes after the crates. Every publish step skips a version that is already on the registry, so a re-run after a failure partway through is safe.
+- **[REL-METADATA]** Every published crate and npm package declares the MIT license and a repository. The root `LICENSE-MIT` is staged into each crate (`LICENSE-MIT`) and each npm package (`LICENSE`) at publish time, so the declared license ships with the package. `[SWR-REL-LICENSE]`
 - **[REL-PACKAGED-BUILD]** A published crate builds without the workspace around it. `lsp-profiler`'s `build.rs` runs the typeDiagram generator only when the workspace generator exists. Otherwise it requires the generated `src/wire_generated.rs` that the crate's `include` packs. `[PROF-WIRE-PACKAGED]`
 - **[REL-PAGES]** `pages.yml` builds the Eleventy website with the GitHub Pages base path and deploys it to `https://lspkit.dev` through the `github-pages` environment, which allows `main` and `v*` tags. `release.yml` calls it after the packages publish; a website-only change ships by running it by hand from `main` (`gh workflow run pages.yml`), with no release.
 - **[REL-DEPENDABOT]** Every Dependabot bump lands on the unprotected `dependabot-upgrades` staging branch. CI, CodeQL and supply-chain skip Dependabot PRs, and the batch reaches `main` through one consolidation PR.
@@ -219,7 +210,7 @@ A patch is acceptable iff:
 6. `grep -R 'tower_lsp' crates/*/src/lib.rs` returns **zero hits** in `pub` signatures (manual review against the rule).
 7. The `EngineApi` trait skeleton compiles and is exercised by a smoke test that constructs a no-op implementation and calls each method.
 8. Each of the four source repos has a "Migration to `lspkit`" section in its AI-guidance file.
-9. **[REL-OIDC]** `.github/workflows/release.yml` publishes crates.io (`rust-lang/crates-io-auth-action`), npm (`--provenance`) and NuGet (`NuGet/login`) under `environment: release`, references no registry token secret, and pins every `uses:` to a 40-char SHA.
+9. **[REL-OIDC]** `.github/workflows/release.yml` publishes crates.io (`rust-lang/crates-io-auth-action`) and npm (`--provenance`) under `environment: release`, references no registry token secret, and pins every `uses:` to a 40-char SHA.
 10. **[REL-VERSION]** Every source version is `0.0.0-dev`, and the release stamps from `${{ github.ref_name }}`.
-11. **[REL-ORDER]** The release publishes all four crates, both npm packages and the NuGet package in the order above, each skipping an already-published version.
+11. **[REL-ORDER]** The release publishes all three crates and the npm package in the order above, each skipping an already-published version.
 12. **[REL-REGIME]** No workflow triggers on `push` to a branch. `actionlint` and `zizmor --min-severity medium` report nothing for `.github/workflows/`.

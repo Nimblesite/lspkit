@@ -1,0 +1,11 @@
+# The release SBOM's scope: what lspkit ships. Tools installed under
+# node_modules (oxlint, tsgolint, the TypeScript compiler) and intermediate build
+# output never ship, so they stay out of the SBOM and its grype gate; npm
+# dependencies come from the lockfiles, production only. [SWR-SEC-SBOM]
+exclude:
+  - "./**/node_modules/**"
+  - "./target/**"
+  - "./**/obj/**"
+javascript:
+  search-remote-licenses: true
+  include-dev-dependencies: false

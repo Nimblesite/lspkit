@@ -1,0 +1,20 @@
+{
+  "name": "@nimblesite/lspkit-consumer-kit",
+  "version": "0.0.0-dev",
+  "description": "lspkit's profiler fixtures, consumer specs and test-support, for language servers that run lspkit's profiler end-to-end tests.",
+  "license": "MIT",
+  "author": "Nimblesite",
+  "homepage": "https://lspkit.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Nimblesite/lspkit.git",
+    "directory": "packages/lspkit-consumer-kit"
+  },
+  "keywords": ["lsp", "profiler", "lspkit", "fixtures"],
+  "files": [
+    "dotnet",
+    "docs",
+    "test-support",
+    "scripts"
+  ]
+}

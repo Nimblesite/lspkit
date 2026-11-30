@@ -9,9 +9,18 @@
     <RootNamespace>LspProfiler.DotNet.Engine</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Diagnostics.NETCore.Client" Version="0.2.745401" />
-    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.2.6" />
+    <PackageReference Include="Microsoft.Diagnostics.NETCore.Client" Version="0.2.750501" />
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="4.0.0" />
   </ItemGroup>
+  <!-- TraceEvent copies KernelTraceControl.dll (native, for ETW kernel-event
+       merging) to every Windows build. The engine reads EventPipe only and never
+       loads it, so it never ships. msdia140.dll and Dia2Lib.dll stay: SymbolReader
+       reads Windows PDBs with them. -->
+  <Target Name="DropKernelTraceControl" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <None Remove="@(None)" Condition="'%(Filename)%(Extension)' == 'KernelTraceControl.dll'" />
+    </ItemGroup>
+  </Target>
   <ItemGroup>
     <InternalsVisibleTo Include="LspProfiler.DotNet.Engine.Tests" />
   </ItemGroup>

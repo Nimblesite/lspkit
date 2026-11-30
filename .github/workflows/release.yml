@@ -1,9 +1,9 @@
 name: release
 
 # The ONLY path to ship. Pushing a `v*` tag runs the package security checks,
-# cuts a signed GitHub Release, then publishes every crate to crates.io and
-# every package under packages/ to npm, then deploys the website to GitHub
-# Pages. Tests run on PRs only: `main` is protected by the CI check, so a
+# cuts a signed GitHub Release, then publishes every crate to crates.io, every
+# package under packages/ to npm and the .NET engine to NuGet, then deploys the
+# website to GitHub Pages. Tests run on PRs only: `main` is protected by the CI check, so a
 # tagged `main` commit has already passed. Nothing ships on a merge to `main`
 # or on a schedule. [REL-REGIME] [REL-TRIGGER] [CI-WORKFLOWS] [SWR-REL-WORKFLOW]
 #
@@ -26,17 +26,62 @@ permissions:
   contents: read
 
 jobs:
+  # Scan the exact tagged SHA with the current CodeQL queries; any High or
+  # Critical finding blocks every publish. [SWR-SEC-CODE-SCANNING]
+  codeql-gate:
+    name: CodeQL gate
+    uses: ./.github/workflows/codeql.yml
+    with:
+      gate: true
+    permissions:
+      security-events: write
+      actions: read
+      contents: read
+
+  # Prove every registry will accept this release BEFORE anything publishes, so
+  # a missing nuget.org trusted-publishing policy or an npm package that was
+  # never bootstrapped stops the release instead of leaving it half-published.
+  # The policies are scoped to Environment=release, so this job binds to it.
+  # [REL-OIDC] [SWR-SEC-OIDC-PUBLISH]
+  registry-preflight:
+    name: Registry preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: NuGet login (OIDC trusted publishing)
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: Nimblesite
+
+      # npm attaches a Trusted Publisher only to an existing package; a new one
+      # is bootstrapped once with scripts/bootstrap-npm.sh.
+      - name: npm packages exist
+        run: |
+          set -euo pipefail
+          for package in @nimblesite/lsp-profiler-ui @nimblesite/lspkit-consumer-kit; do
+            npm view "${package}" name >/dev/null || {
+              echo "::error::${package} is not on npm. Run scripts/bootstrap-npm.sh once. [REL-OIDC]"
+              exit 1
+            }
+          done
+
   release:
     name: Release
+    needs: [codeql-gate, registry-preflight]
     runs-on: ubuntu-latest
     # TIMEOUT EXCEPTION: one job stamps, runs the security checks, packages,
-    # signs, cuts the GitHub Release and publishes 4 crates + 1 npm package.
+    # signs, cuts the GitHub Release and publishes 4 crates, 2 npm packages and
+    # 1 NuGet package.
     timeout-minutes: 30
     # Protected environment gates the OIDC publishes (reviewer + tag restriction).
     environment: release
     permissions:
       contents: write # create the GitHub Release
-      id-token: write # OIDC: crates.io + npm Trusted Publishing, cosign keyless. [SWR-SEC-OIDC-PUBLISH]
+      id-token: write # OIDC: crates.io + npm + NuGet Trusted Publishing, cosign keyless. [SWR-SEC-OIDC-PUBLISH]
       attestations: write # build provenance + SBOM attestations. [SWR-SEC-PROVENANCE]
     env:
       DIST: dist
@@ -144,22 +189,46 @@ jobs:
           npm run build --prefix packages/lsp-profiler-ui
           npm pack ./packages/lsp-profiler-ui --pack-destination "${DIST}"
 
-      # What consumers would otherwise need a source checkout for: the .NET
-      # engine per runtime id, and the fixtures, specs and test-support kit.
-      # They land in DIST, so SHA256SUMS, cosign and the attestations cover
-      # them like every other asset. [REL-CONSUMER-ASSETS]
-      - name: Package consumer assets
-        run: sh scripts/release-assets.sh "${GITHUB_REF_NAME#v}" "${DIST}"
+      # What consumers would otherwise need a source checkout for, as registry
+      # packages: the .NET engine for every runtime id (NuGet, its third-party
+      # licenses gated and noticed) and the fixtures, specs and test-support kit
+      # (npm). They land in DIST, so SHA256SUMS, cosign and the attestations
+      # cover them like every other asset. [REL-CONSUMER-ASSETS]
+      - name: Package consumer packages
+        run: |
+          set -euo pipefail
+          sh scripts/pack-dotnet-engine.sh "${GITHUB_REF_NAME#v}" "${DIST}"
+          sh scripts/pack-consumer-kit.sh "${GITHUB_REF_NAME#v}" "${DIST}"
 
-      # One CycloneDX SBOM over the whole dependency graph. [SWR-SEC-SBOM]
+      # One CycloneDX SBOM over everything lspkit ships; .github/syft.yaml
+      # leaves out build tools and intermediate output. syft looks npm licenses
+      # up on the registry; it cannot for Rust or NuGet, so licenses.py fills
+      # those from `cargo metadata` and the restored nuspecs.
+      # [SWR-SEC-SBOM] [REL-LICENSES]
       - name: Generate SBOM
         uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
         with:
+          config: .github/syft.yaml
           path: .
           format: cyclonedx-json
           output-file: ${{ env.DIST }}/lspkit-sbom.cdx.json
           upload-artifact: false
           upload-release-assets: false
+
+      - name: Fill SBOM licenses
+        run: python3 scripts/licenses.py sbom "${DIST}/lspkit-sbom.cdx.json"
+
+      # Block on a high or critical vulnerability anywhere in the SBOM,
+      # including the .NET and npm components cargo-deny never sees.
+      # [SWR-SEC-VULN-GATE]
+      - name: Vulnerability gate (grype over the SBOM)
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          sbom: ${{ env.DIST }}/lspkit-sbom.cdx.json
+          severity-cutoff: high
+          fail-build: true
+          output-format: table
+          cache-db: false
 
       - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
 
@@ -213,9 +282,9 @@ jobs:
         run: |
           set -euo pipefail
           for crate in \
+            lspkit \
             lsp-profiler \
             lsp-profiler-dotnet \
-            lspkit \
             lspkit-server; do
             bash scripts/cargo-publish-or-skip.sh "${crate}"
           done
@@ -230,6 +299,27 @@ jobs:
           set -euo pipefail
           for tarball in "${DIST}"/*.tgz; do
             bash scripts/npm-publish-or-skip.sh "${tarball}"
+          done
+
+      # Minted after everything else publishes, immediately before the push, so
+      # the ~1h key cannot expire in transit. No NuGet API key is stored.
+      # [REL-OIDC] [SWR-SEC-OIDC-PUBLISH]
+      - name: Authenticate to NuGet via OIDC
+        id: nuget_auth
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: Nimblesite
+
+      # Push the exact package signed above; --skip-duplicate makes a re-run
+      # safe. [REL-ORDER] [REL-OIDC]
+      - name: Publish NuGet packages
+        env:
+          NUGET_API_KEY: ${{ steps.nuget_auth.outputs.NUGET_API_KEY }}
+        run: |
+          set -euo pipefail
+          for package in "${DIST}"/*.nupkg; do
+            dotnet nuget push "${package}" --api-key "${NUGET_API_KEY}" \
+              --source https://api.nuget.org/v3/index.json --skip-duplicate
           done
 
   # The website ships with the packages, deployed once every package is out.

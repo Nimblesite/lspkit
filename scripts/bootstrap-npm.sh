@@ -17,14 +17,16 @@ source "$(dirname "$0")/bootstrap-common.sh"
 mkdir -p "$work/dist"
 npm run build --prefix "$work/packages/lsp-profiler-ui"
 npm pack "$work/packages/lsp-profiler-ui" --pack-destination "$work/dist"
+sh "$work/scripts/pack-consumer-kit.sh" "${tag#v}" "$work/dist"
 for tarball in "$work"/dist/*.tgz; do
     bash "$work/scripts/npm-publish-or-skip.sh" "$tarball"
 done
 
-readonly PACKAGE=@nimblesite/lsp-profiler-ui
-trusts="$(npm trust list "$PACKAGE" --json)"
-if [ "$(python3 -c 'import json, sys; print(len(json.loads(sys.argv[1])))' "$trusts")" -gt 0 ]; then
-    echo "==> $PACKAGE already has a Trusted Publisher"
-else
-    npm trust github "$PACKAGE" --file release.yml --repo Nimblesite/lspkit --env release --allow-publish --yes
-fi
+for package in @nimblesite/lsp-profiler-ui @nimblesite/lspkit-consumer-kit; do
+    trusts="$(npm trust list "$package" --json)"
+    if [ "$(python3 -c 'import json, sys; print(len(json.loads(sys.argv[1])))' "$trusts")" -gt 0 ]; then
+        echo "==> $package already has a Trusted Publisher"
+    else
+        npm trust github "$package" --file release.yml --repo Nimblesite/lspkit --env release --allow-publish --yes
+    fi
+done

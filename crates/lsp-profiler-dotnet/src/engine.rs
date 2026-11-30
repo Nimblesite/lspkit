@@ -4,6 +4,9 @@
 //! The engine is one executable with one command per operation. A one-shot
 //! command runs to completion and yields its single result message; the CPU
 //! command stays attached until a line arrives on its stdin.
+//!
+//! The engine ships on nuget.org as `Nimblesite.LspProfiler.DotNet.Engine`, at the
+//! same version as this crate, one build per runtime id under `tools/<rid>/`.
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;

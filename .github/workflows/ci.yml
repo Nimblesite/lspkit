@@ -108,10 +108,11 @@ jobs:
       - name: Build
         run: make build
 
-      # release.yml runs this script only on a tag; packaging one runtime id
-      # here keeps a broken script from surfacing only at release time.
+      # release.yml packs these only on a tag; packing one runtime id and
+      # consuming both packages here keeps a broken package (or a third-party
+      # license outside the allow-list) from surfacing only at release time.
       # [REL-CONSUMER-ASSETS]
-      - name: Release consumer assets (linux-x64)
+      - name: Consumer packages (linux-x64)
         run: sh scripts/consumer-kit-check.sh "${RUNNER_TEMP}/assets" linux-x64
 
       - name: Upload build artifacts

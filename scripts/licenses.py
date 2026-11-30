@@ -22,11 +22,14 @@ import sys
 from pathlib import Path
 from xml.etree import ElementTree
 
-# The engine is lspkit's own project, licensed like the rest of the repo.
-ENGINE = "lsp-profiler-dotnet-engine"
+# lspkit's own .NET projects carry the repository's license.
 OWN_LICENSE = "MIT"
+REPO = Path(__file__).resolve().parent.parent
 ALLOWED = frozenset({"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause"})
-NOTICE_FILES = ("license.txt", "license.md", "license", "third-party-notices.txt")
+# A package's own license text, and the notices its license requires shipping
+# with it (Apache-2.0 section 4d: NOTICE).
+LICENSE_FILES = frozenset({"license", "license.txt", "license.md"})
+NOTICE_ONLY_FILES = frozenset({"notice", "notice.txt", "notice.md", "third-party-notices.txt"})
 MIT_TEXT = """Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights
@@ -66,11 +69,16 @@ def package_dir(name: str, version: str) -> Path:
     return Path(root) / name.lower() / version.lower()
 
 
+def local_tag(element: ElementTree.Element) -> str:
+    """Return an element's tag without its XML namespace."""
+    return element.tag.rsplit("}", 1)[-1]
+
+
 def metadata(folder: Path, name: str) -> dict[str, ElementTree.Element]:
     """Read the nuspec's metadata children, keyed by local tag name."""
     nuspec = ElementTree.parse(folder / f"{name.lower()}.nuspec").getroot()
-    found = next(child for child in nuspec if child.tag.rsplit("}", 1)[-1] == "metadata")
-    return {child.tag.rsplit("}", 1)[-1]: child for child in found}
+    found = next(child for child in nuspec if local_tag(child) == "metadata")
+    return {local_tag(child): child for child in found}
 
 
 def license_of(name: str, meta: dict[str, ElementTree.Element]) -> str:
@@ -86,9 +94,10 @@ def license_of(name: str, meta: dict[str, ElementTree.Element]) -> str:
 
 def notice_texts(folder: Path, expression: str, copyright_line: str) -> list[str]:
     """Return the package's own license and notice files, or the MIT text it grants."""
-    files = sorted(path for path in folder.iterdir() if path.name.lower() in NOTICE_FILES)
+    wanted = LICENSE_FILES | NOTICE_ONLY_FILES
+    files = sorted(path for path in folder.iterdir() if path.name.lower() in wanted)
     texts = [path.read_text(encoding="utf-8", errors="replace").strip() for path in files]
-    if not any(path.name.lower() != "third-party-notices.txt" for path in files):
+    if not any(path.name.lower() in LICENSE_FILES for path in files):
         if expression != "MIT":
             sys.exit(f"licenses: {folder.name} ships no {expression} license text")
         texts.insert(0, f"{copyright_line}\n\n{MIT_TEXT}".strip())
@@ -148,20 +157,32 @@ def nuget_license(name: str, version: str) -> str | None:
     return (element.text or "").strip()
 
 
+def own_projects() -> frozenset[str]:
+    """Name every .NET assembly this repository builds (AssemblyName, else the file stem)."""
+    names = set()
+    for project in [*REPO.glob("dotnet/**/*.csproj"), *REPO.glob("dotnet/**/*.fsproj")]:
+        root = ElementTree.parse(project).getroot()
+        assembly = next((e.text for e in root.iter() if local_tag(e) == "AssemblyName"), None)
+        names.add((assembly or project.stem).strip())
+    return frozenset(names)
+
+
 def component_type(component: dict) -> str:
     """Return syft's package type for one SBOM component."""
     properties = component.get("properties", [])
     return next((p["value"] for p in properties if p["name"] == "syft:package:type"), "")
 
 
-def license_for(component: dict, crates: dict[tuple[str, str], str]) -> str | None:
+def license_for(
+    component: dict, crates: dict[tuple[str, str], str], own: frozenset[str]
+) -> str | None:
     """Return the license a blank Rust or NuGet component should carry."""
     key = (component.get("name", ""), component.get("version", ""))
     kind = component_type(component)
     if kind == "rust-crate":
         return crates.get(key)
     if kind == "dotnet":
-        return OWN_LICENSE if key[0] == ENGINE else nuget_license(*key)
+        return OWN_LICENSE if key[0] in own else nuget_license(*key)
     return None
 
 
@@ -169,11 +190,12 @@ def sbom(path: str) -> None:
     """Fill blank Rust and NuGet licenses in a CycloneDX SBOM in place."""
     document = json.loads(Path(path).read_text(encoding="utf-8"))
     crates = crate_licenses()
+    own = own_projects()
     missing = []
     for component in document.get("components", []):
         if component.get("licenses") or component_type(component) not in {"rust-crate", "dotnet"}:
             continue
-        expression = license_for(component, crates)
+        expression = license_for(component, crates, own)
         if expression:
             component["licenses"] = [{"expression": expression}]
         else:

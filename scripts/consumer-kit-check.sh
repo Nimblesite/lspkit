@@ -40,7 +40,11 @@ cat > "$consumer/engine/Consumer.csproj" <<EOF
 EOF
 dotnet restore "$consumer/engine" --nologo
 tools=$(dotnet msbuild "$consumer/engine" -getProperty:LspProfilerDotNetEngineTools)
-for want in "$rid/lsp-profiler-dotnet-engine" "$rid/lsp-profiler-dotnet-engine.dll" \
+case "$rid" in
+  win-*) executable=lsp-profiler-dotnet-engine.exe ;;
+  *) executable=lsp-profiler-dotnet-engine ;;
+esac
+for want in "$rid/$executable" "$rid/lsp-profiler-dotnet-engine.dll" \
   ../LICENSE ../THIRD-PARTY-NOTICES.md; do
   if [ ! -f "$tools$want" ]; then
     echo "engine package lacks $want" >&2

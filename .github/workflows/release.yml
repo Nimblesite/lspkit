@@ -200,15 +200,15 @@ jobs:
           sh scripts/pack-dotnet-engine.sh "${GITHUB_REF_NAME#v}" "${DIST}"
           sh scripts/pack-consumer-kit.sh "${GITHUB_REF_NAME#v}" "${DIST}"
 
-      # One CycloneDX SBOM over the whole dependency graph. syft looks npm
-      # licenses up on the registry; it cannot for Rust or NuGet, so
-      # licenses.py fills those from `cargo metadata` and the restored
-      # nuspecs. [SWR-SEC-SBOM] [REL-LICENSES]
+      # One CycloneDX SBOM over everything lspkit ships; .github/syft.yaml
+      # leaves out build tools and intermediate output. syft looks npm licenses
+      # up on the registry; it cannot for Rust or NuGet, so licenses.py fills
+      # those from `cargo metadata` and the restored nuspecs.
+      # [SWR-SEC-SBOM] [REL-LICENSES]
       - name: Generate SBOM
         uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
-        env:
-          SYFT_JAVASCRIPT_SEARCH_REMOTE_LICENSES: "true"
         with:
+          config: .github/syft.yaml
           path: .
           format: cyclonedx-json
           output-file: ${{ env.DIST }}/lspkit-sbom.cdx.json

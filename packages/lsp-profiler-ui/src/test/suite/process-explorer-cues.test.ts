@@ -123,11 +123,11 @@ suite("Processes Panel — display cues: icons, precedence, tooltip, grouping", 
     const row = processRows(provider.getChildren()).find((candidate) => pidOf(candidate) === 573);
     assert.ok(row, "the process row must exist");
     const description = String(row.description);
-    assert.ok(description.includes("507 MB physical"), `the row shows physical memory: ${description}`);
-    assert.ok(!description.includes("121 MB"), `the row never shows the resident set as its memory: ${description}`);
+    assert.ok(description.includes("507.0 MB physical"), `the row shows physical memory: ${description}`);
+    assert.ok(!description.includes("121.0 MB"), `the row never shows the resident set as its memory: ${description}`);
     const tip = tooltipText(row);
-    const physicalAt = tip.indexOf("Physical memory: 507 MB");
-    const residentAt = tip.indexOf("Resident set (RSS, not physical memory): 121 MB");
+    const physicalAt = tip.indexOf("Physical memory: 507.0 MB");
+    const residentAt = tip.indexOf("Resident set (RSS, not physical memory): 121.0 MB");
     assert.ok(physicalAt !== -1, `the tooltip names physical memory: ${tip}`);
     assert.ok(residentAt !== -1, `the tooltip labels the resident set as not physical: ${tip}`);
     assert.ok(physicalAt < residentAt, `physical memory comes first: ${tip}`);
@@ -140,14 +140,33 @@ suite("Processes Panel — display cues: icons, precedence, tooltip, grouping", 
     const blind = rows.find((candidate) => pidOf(candidate) === 574);
     assert.ok(blind, "the unreadable process row must exist");
     const blindDescription = String(blind.description);
-    assert.ok(blindDescription.includes("RSS 121 MB"), `the fallback is labelled RSS: ${blindDescription}`);
+    assert.ok(blindDescription.includes("RSS 121.0 MB"), `the fallback is labelled RSS: ${blindDescription}`);
     assert.ok(!blindDescription.includes("physical"), `RSS never passes for physical memory: ${blindDescription}`);
     const blindTip = tooltipText(blind);
     assert.ok(blindTip.includes("Physical memory: unavailable"), `the tooltip says physical is unavailable: ${blindTip}`);
     assert.ok(
-      blindTip.includes("Resident set (RSS, not physical memory): 121 MB"),
+      blindTip.includes("Resident set (RSS, not physical memory): 121.0 MB"),
       `the tooltip still labels the resident set: ${blindTip}`,
     );
+  });
+
+  test("a row's memory keeps one decimal, so 1.63 GB never rounds to 2 GB or 1 GB (#73)", async () => {
+    const GB = 1024 * MB;
+    const big: ProcessInfo = {
+      pid: 575, ppid: 1, name: "sidecar", interpreterPath: null, script: null,
+      runtime: "dotnet", runtimeVersion: "10.0.0", cpuPercent: 1,
+      physicalMemoryBytes: 1.63 * GB, residentMemoryBytes: 1.25 * GB,
+      runtimeSecs: 1, user: null, requiresElevation: false,
+      inWorkspace: false, launcher: null, debuggable: true, undebuggableReason: null,
+    };
+    const provider = tracked(await loadedProvider(storeWith([big])));
+    const row = processRows(provider.getChildren()).find((candidate) => pidOf(candidate) === 575);
+    assert.ok(row, "the process row must exist");
+    const description = String(row.description);
+    assert.ok(description.includes("1.6 GB physical"), `the row keeps a decimal: ${description}`);
+    const tip = tooltipText(row);
+    assert.ok(tip.includes("Physical memory: 1.6 GB"), `the tooltip keeps a decimal: ${tip}`);
+    assert.ok(tip.includes("Resident set (RSS, not physical memory): 1.3 GB"), `the resident set keeps a decimal: ${tip}`);
   });
 
   test("a row opens its entry on click only when the runtime advertises source entries", async () => {

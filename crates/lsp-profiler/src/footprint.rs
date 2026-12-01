@@ -15,7 +15,8 @@ use sysinfo::Process;
 #[cfg(windows)]
 #[must_use]
 pub fn physical_bytes(process: &Process) -> Option<u64> {
-    Some(process.virtual_memory())
+    // sysinfo reports zero when the process cannot be opened.
+    Some(process.virtual_memory()).filter(|bytes| *bytes > 0)
 }
 
 /// The physical memory the OS charges `process`, or `None` when the platform

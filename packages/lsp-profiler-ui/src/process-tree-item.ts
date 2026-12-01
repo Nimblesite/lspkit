@@ -2,23 +2,10 @@
 import * as vscode from "vscode";
 import { brand, processUriScheme } from "./ids";
 import type { ProcessInfo, RowRuntime } from "./process-explorer-rows";
+import { formatBytes } from "./profiler-styles";
 
-const BYTES_PER_UNIT = 1024;
-const MEMORY_UNITS: readonly string[] = ["B", "KB", "MB", "GB", "TB"];
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
-
-/** Human-readable memory size, e.g. `88 MB`. */
-function formatBytes(bytes: number): string {
-  if (bytes <= 0) { return "0 B"; }
-  const exponent = Math.min(
-    Math.floor(Math.log(bytes) / Math.log(BYTES_PER_UNIT)),
-    MEMORY_UNITS.length - 1,
-  );
-  const value = bytes / BYTES_PER_UNIT ** exponent;
-  const rounded = exponent === 0 ? value : Math.round(value);
-  return `${String(rounded)} ${MEMORY_UNITS[exponent]}`;
-}
 
 /** Human-readable elapsed runtime, e.g. `3m`, `2h 14m`. */
 function formatRuntime(seconds: number): string {

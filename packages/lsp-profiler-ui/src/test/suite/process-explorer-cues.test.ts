@@ -95,7 +95,7 @@ suite("Processes Panel — display cues: icons, precedence, tooltip, grouping", 
   test("the tooltip surfaces every resolved detail (R8)", async () => {
     const rich: ProcessInfo = {
       pid: 555, ppid: 1, name: "python3.12", interpreterPath: "/usr/bin/python3.12",
-      script: "/app/svc.py", runtime: "python", runtimeVersion: "3.12.1", cpuPercent: 7, memoryBytes: 12 * MB,
+      script: "/app/svc.py", runtime: "python", runtimeVersion: "3.12.1", cpuPercent: 7, physicalMemoryBytes: 12 * MB, residentMemoryBytes: 12 * MB,
       runtimeSecs: 65, user: "carol", requiresElevation: false,
       inWorkspace: true, launcher: "gunicorn", debuggable: true, undebuggableReason: null,
     };
@@ -111,10 +111,68 @@ suite("Processes Panel — display cues: icons, precedence, tooltip, grouping", 
     }
   });
 
+  test("a row leads with physical memory and labels the resident set as not physical (#73)", async () => {
+    const leaky: ProcessInfo = {
+      pid: 573, ppid: 1, name: "dotnet", interpreterPath: null, script: null,
+      runtime: "dotnet", runtimeVersion: "10.0.0", cpuPercent: 3,
+      physicalMemoryBytes: 507 * MB, residentMemoryBytes: 121 * MB,
+      runtimeSecs: 1, user: null, requiresElevation: false,
+      inWorkspace: false, launcher: null, debuggable: true, undebuggableReason: null,
+    };
+    const provider = tracked(await loadedProvider(storeWith([leaky])));
+    const row = processRows(provider.getChildren()).find((candidate) => pidOf(candidate) === 573);
+    assert.ok(row, "the process row must exist");
+    const description = String(row.description);
+    assert.ok(description.includes("507.0 MB physical"), `the row shows physical memory: ${description}`);
+    assert.ok(!description.includes("121.0 MB"), `the row never shows the resident set as its memory: ${description}`);
+    const tip = tooltipText(row);
+    const physicalAt = tip.indexOf("Physical memory: 507.0 MB");
+    const residentAt = tip.indexOf("Resident set (RSS, not physical memory): 121.0 MB");
+    assert.ok(physicalAt !== -1, `the tooltip names physical memory: ${tip}`);
+    assert.ok(residentAt !== -1, `the tooltip labels the resident set as not physical: ${tip}`);
+    assert.ok(physicalAt < residentAt, `physical memory comes first: ${tip}`);
+    assert.ok(!tip.includes("Memory: "), `no unqualified "Memory:" figure: ${tip}`);
+
+    // The OS figure is unreadable: the resident set shows, labelled, never as physical memory.
+    const unreadable: ProcessInfo = { ...leaky, pid: 574, physicalMemoryBytes: null };
+    const fallback = tracked(await loadedProvider(storeWith([unreadable, leaky])));
+    const rows = processRows(fallback.getChildren());
+    const blind = rows.find((candidate) => pidOf(candidate) === 574);
+    assert.ok(blind, "the unreadable process row must exist");
+    const blindDescription = String(blind.description);
+    assert.ok(blindDescription.includes("RSS 121.0 MB"), `the fallback is labelled RSS: ${blindDescription}`);
+    assert.ok(!blindDescription.includes("physical"), `RSS never passes for physical memory: ${blindDescription}`);
+    const blindTip = tooltipText(blind);
+    assert.ok(blindTip.includes("Physical memory: unavailable"), `the tooltip says physical is unavailable: ${blindTip}`);
+    assert.ok(
+      blindTip.includes("Resident set (RSS, not physical memory): 121.0 MB"),
+      `the tooltip still labels the resident set: ${blindTip}`,
+    );
+  });
+
+  test("a row's memory keeps one decimal, so 1.63 GB never rounds to 2 GB or 1 GB (#73)", async () => {
+    const GB = 1024 * MB;
+    const big: ProcessInfo = {
+      pid: 575, ppid: 1, name: "sidecar", interpreterPath: null, script: null,
+      runtime: "dotnet", runtimeVersion: "10.0.0", cpuPercent: 1,
+      physicalMemoryBytes: 1.63 * GB, residentMemoryBytes: 1.25 * GB,
+      runtimeSecs: 1, user: null, requiresElevation: false,
+      inWorkspace: false, launcher: null, debuggable: true, undebuggableReason: null,
+    };
+    const provider = tracked(await loadedProvider(storeWith([big])));
+    const row = processRows(provider.getChildren()).find((candidate) => pidOf(candidate) === 575);
+    assert.ok(row, "the process row must exist");
+    const description = String(row.description);
+    assert.ok(description.includes("1.6 GB physical"), `the row keeps a decimal: ${description}`);
+    const tip = tooltipText(row);
+    assert.ok(tip.includes("Physical memory: 1.6 GB"), `the tooltip keeps a decimal: ${tip}`);
+    assert.ok(tip.includes("Resident set (RSS, not physical memory): 1.3 GB"), `the resident set keeps a decimal: ${tip}`);
+  });
+
   test("a row opens its entry on click only when the runtime advertises source entries", async () => {
     const script: ProcessInfo = {
       pid: 557, ppid: 1, name: "python3", interpreterPath: "/usr/bin/python3", script: "/app/run.py",
-      runtime: "python", runtimeVersion: "3.12.1", cpuPercent: 0, memoryBytes: MB, runtimeSecs: 1,
+      runtime: "python", runtimeVersion: "3.12.1", cpuPercent: 0, physicalMemoryBytes: MB, residentMemoryBytes: MB, runtimeSecs: 1,
       user: null, requiresElevation: false, inWorkspace: false, launcher: null, debuggable: true, undebuggableReason: null,
     };
     const binary: ProcessInfo = { ...script, pid: 558, name: "App", interpreterPath: "/app/App", script: "/app/App", runtime: "dotnet" };
@@ -133,7 +191,7 @@ suite("Processes Panel — display cues: icons, precedence, tooltip, grouping", 
   test("a runtime the server never advertised is labelled by its wire id, not a guessed name", async () => {
     const odd: ProcessInfo = {
       pid: 556, ppid: 1, name: "dotnet", interpreterPath: null, script: null,
-      runtime: "dotnet", runtimeVersion: "8.0.1", cpuPercent: 0, memoryBytes: MB,
+      runtime: "dotnet", runtimeVersion: "8.0.1", cpuPercent: 0, physicalMemoryBytes: MB, residentMemoryBytes: MB,
       runtimeSecs: 1, user: null, requiresElevation: false,
       inWorkspace: false, launcher: null, debuggable: true, undebuggableReason: null,
     };
@@ -344,7 +402,7 @@ suite("Processes Panel — inline action target (issue #79)", () => {
 suite("Processes Panel — blocked rows never offer Profile CPU (#266)", () => {
   const BLOCKED_MACHINERY: ProcessInfo = {
     pid: 400, ppid: 100, name: "python3.13", interpreterPath: "/usr/bin/python3.13",
-    script: null, runtime: "python", runtimeVersion: "3.13.7", cpuPercent: 0, memoryBytes: 5 * MB,
+    script: null, runtime: "python", runtimeVersion: "3.13.7", cpuPercent: 0, physicalMemoryBytes: 5 * MB, residentMemoryBytes: 5 * MB,
     runtimeSecs: 60, user: "alice", requiresElevation: true,
     inWorkspace: false, launcher: null, debuggable: false, undebuggableReason: "debugger machinery",
   };

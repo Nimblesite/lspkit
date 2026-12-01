@@ -52,7 +52,7 @@ function startContext(store: Store, pid?: number): StartTrackingContext | undefi
  * Start tracking and adopt the session. Returns whether tracking actually
  * started, so each caller shows its own context-appropriate message. The start
  * reply carries the at-exit `finalSnapshotFile` the session is finalised from on
- * session end ([PROF-PY-MEMORY-FINAL]).
+ * session end ([PROF-COURIER-FINAL]).
  */
 export async function handleMemoryStart(store: Store, report: (message: string) => void, pid?: number): Promise<boolean> {
   const context = startContext(store, pid);
@@ -104,7 +104,7 @@ async function startTracking(store: Store, context: StartTrackingContext, report
 /** Adopt the started session: remember its debug session, mode and live id. */
 function adoptMemorySession(store: Store, context: StartTrackingContext, result: MemoryStartResult): void {
   // Remember which debug session this tracks, so only its termination
-  // finalises the run ([PROF-PY-MEMORY-FINAL]).
+  // finalises the run ([PROF-COURIER-FINAL]).
   const session = context.target.debugSession;
   const tracked = store.getDebuggeeProcessId(session?.id ?? "") === context.target.target ? session?.id : undefined;
   store.memoryTrackingActive(result.memory_session_id, undefined, tracked);

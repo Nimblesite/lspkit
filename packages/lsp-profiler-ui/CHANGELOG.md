@@ -9,7 +9,7 @@
 - DAP output, stop-state and pending resumes for a debug session are dropped when the session terminates.
 - The memory timeline and the autopilot capture ledger keep their newest 120 entries.
 - `FileLogSink` gains `dispose(): Promise<void>` and caps its log: past an optional byte limit (8 MiB by default) it continues in `<path>.1`, so at most two capped files stay on disk.
-- The profiler's .NET engine, fixtures, specs and test-support ship as GitHub Release assets (`lsp-profiler-dotnet-engine-<version>-<rid>.tar.gz`, `lspkit-consumer-kit-<version>.tar.gz`), so consumers no longer need a source checkout.
+- lspkit no longer ships a .NET engine or profiler fixtures. Language runtimes, engines and fixtures live in each language server's repo; SharpLsp owns the .NET ones.
 
 ## 0.4.0
 

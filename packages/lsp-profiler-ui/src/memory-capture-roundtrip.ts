@@ -13,7 +13,7 @@ import { requestStep } from "./memory-capture-legs";
 
 /**
  * End the tracked session on the server ([PROF-MEMORY-SESSION]): it answers no
- * further step and its heap graphs are deleted ([PROF-DOTNET-MEMORY] `stop`).
+ * further step and its heap graphs are deleted ([PROF-MEMORY-STOP]).
  * Call it while the store still holds the session id; a failure is logged,
  * because the UI's own tracking ends either way.
  */

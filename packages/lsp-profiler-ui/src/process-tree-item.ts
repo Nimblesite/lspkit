@@ -2,23 +2,10 @@
 import * as vscode from "vscode";
 import { brand, processUriScheme } from "./ids";
 import type { ProcessInfo, RowRuntime } from "./process-explorer-rows";
+import { formatBytes } from "./profiler-styles";
 
-const BYTES_PER_UNIT = 1024;
-const MEMORY_UNITS: readonly string[] = ["B", "KB", "MB", "GB", "TB"];
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
-
-/** Human-readable memory size, e.g. `88 MB`. */
-function formatBytes(bytes: number): string {
-  if (bytes <= 0) { return "0 B"; }
-  const exponent = Math.min(
-    Math.floor(Math.log(bytes) / Math.log(BYTES_PER_UNIT)),
-    MEMORY_UNITS.length - 1,
-  );
-  const value = bytes / BYTES_PER_UNIT ** exponent;
-  const rounded = exponent === 0 ? value : Math.round(value);
-  return `${String(rounded)} ${MEMORY_UNITS[exponent]}`;
-}
 
 /** Human-readable elapsed runtime, e.g. `3m`, `2h 14m`. */
 function formatRuntime(seconds: number): string {
@@ -129,7 +116,27 @@ function launcherChip(process: ProcessInfo): string {
 function rowDescription(process: ProcessInfo, profilingThis: boolean): string {
   const version = process.runtimeVersion ?? "—";
   const profilingSuffix = profilingThis ? " · profiling" : "";
-  return `${launcherChip(process)}PID ${String(process.pid)} · ${version} · ${process.cpuPercent.toFixed(1)}% · ${formatBytes(process.memoryBytes)}${profilingSuffix}`;
+  return `${launcherChip(process)}PID ${String(process.pid)} · ${version} · ${process.cpuPercent.toFixed(1)}% · ${memoryChip(process)}${profilingSuffix}`;
+}
+
+/**
+ * The row's memory figure: physical memory, labelled. Only when the OS figure
+ * is unreadable does the row fall back to the resident set, labelled RSS so it
+ * never passes for physical memory ([PROF-PROCESSES-MEMORY]).
+ */
+function memoryChip(process: ProcessInfo): string {
+  return process.physicalMemoryBytes === null
+    ? `RSS ${formatBytes(process.residentMemoryBytes)}`
+    : `${formatBytes(process.physicalMemoryBytes)} physical`;
+}
+
+/** The tooltip's memory lines: physical memory first, then the labelled resident set. */
+function memoryFacts(process: ProcessInfo): string[] {
+  const physical = process.physicalMemoryBytes === null ? "unavailable" : formatBytes(process.physicalMemoryBytes);
+  return [
+    `Physical memory: ${physical}`,
+    `Resident set (RSS, not physical memory): ${formatBytes(process.residentMemoryBytes)}`,
+  ];
 }
 
 /**
@@ -167,7 +174,8 @@ function rowFacts(process: ProcessInfo, runtimeName: string): string[] {
     process.interpreterPath === null ? "" : `Executable: ${process.interpreterPath}`,
     process.script === null ? "" : `Entry: ${process.script}`,
     `${runtimeName}: ${process.runtimeVersion ?? "unknown"}`,
-    `CPU: ${process.cpuPercent.toFixed(1)}%  ·  Memory: ${formatBytes(process.memoryBytes)}`,
+    `CPU: ${process.cpuPercent.toFixed(1)}%`,
+    ...memoryFacts(process),
     `Runtime: ${formatRuntime(process.runtimeSecs)}`,
     process.user === null ? "" : `User: ${process.user}`,
     process.launcher === null ? "" : `Launcher: ${process.launcher}`,

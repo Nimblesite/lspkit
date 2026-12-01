@@ -44,12 +44,12 @@ export interface ProfilerSession {
   /**
    * Path the debuggee's `atexit` hook writes a final snapshot to, read when the
    * debug session ends so the run finalises into a visible result
-   * ([PROF-PY-MEMORY-FINAL]). Set alongside `memorySessionId`.
+   * ([PROF-COURIER-FINAL]). Set alongside `memorySessionId`.
    */
   readonly memoryFinalSnapshotFile: string | undefined;
   /**
    * The VS Code debug session being tracked, so only *its* termination finalises
-   * the run ([PROF-PY-MEMORY-FINAL]) — an unrelated session ending must never
+   * the run ([PROF-COURIER-FINAL]) — an unrelated session ending must never
    * tear down live tracking.
    */
   readonly memoryDebugSessionId: string | undefined;
@@ -84,7 +84,7 @@ export interface ProfilerActions {
   /**
    * Memory tracking is live for `sessionId`. `finalSnapshotFile` is the path the
    * debuggee writes a final snapshot to at exit, and `debugSessionId` is the VS
-   * Code debug session whose termination finalises the run ([PROF-PY-MEMORY-FINAL]).
+   * Code debug session whose termination finalises the run ([PROF-COURIER-FINAL]).
    */
   readonly memoryTrackingActive: (sessionId: string, finalSnapshotFile?: string, debugSessionId?: string) => void;
   /** Memory tracking ended (or its start failed). */

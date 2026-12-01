@@ -36,9 +36,10 @@ cargo add lspkit lspkit-server
   <tr><td><a href="https://crates.io/crates/lspkit"><code>lspkit</code></a></td><td><code>EngineApi</code> and its types, plus <code>config</code>, <code>vfs</code>, <code>sidecar</code> and, behind <code>treesitter</code>, tree-sitter helpers.</td></tr>
   <tr><td><a href="https://crates.io/crates/lspkit-server"><code>lspkit-server</code></a></td><td>JSON-RPC LSP scaffolding on <code>lsp-types</code>: capabilities, dispatch, diagnostics, progress, cancellation, live file watching and, behind <code>mcp</code>, the MCP adapter.</td></tr>
   <tr><td><a href="https://crates.io/crates/lsp-profiler"><code>lsp-profiler</code></a></td><td>Language-neutral CPU and memory profiler: hotspots, flame graphs, speedscope/V8 export, heap snapshots, leak scoring. <a href="docs/specs/LSP-PROFILER-SPEC.md">Spec</a>.</td></tr>
-  <tr><td><a href="https://crates.io/crates/lsp-profiler-dotnet"><code>lsp-profiler-dotnet</code></a></td><td>The profiler's .NET runtime, using EventPipe.</td></tr>
   <tr><td><a href="https://www.npmjs.com/package/@nimblesite/lsp-profiler-ui"><code>@nimblesite/lsp-profiler-ui</code></a></td><td>The VS Code profiler UI: processes, heat map, flame graph, memory dashboard, retention graph, plus Debug Adapter Protocol test glue.</td></tr>
 </table>
+
+lspkit holds no language-specific code. Each language server writes its own profiler runtime against `lsp-profiler`'s `Runtime` trait and keeps it in its own repo; SharpLsp's .NET runtime lives in SharpLsp. Take lspkit from crates.io and npm only.
 
 ## Built with lspkit
 
@@ -67,7 +68,7 @@ Two language servers ship the lspkit profiler in VS Code today. Click a picture 
 
 ## One engine, two surfaces
 
-`EngineApi` is the single boundary between your analysis and the protocols. The LSP backend and the MCP server consume the same engine, so live analysis state is computed once and served both ways. Every report carries a generation number, so clients know which workspace state produced an answer. `lsp-profiler-python` is parked and unpublished.
+`EngineApi` is the single boundary between your analysis and the protocols. The LSP backend and the MCP server consume the same engine, so live analysis state is computed once and served both ways. Every report carries a generation number, so clients know which workspace state produced an answer.
 
 ## Build
 

@@ -36,11 +36,7 @@ const CITATION = /\[([A-Z][A-Z0-9]{2,}(?:-[A-Z0-9]+)+)\]/g;
 
 const PROFILER_PATHS = [
   "crates/lsp-profiler",
-  "crates/lsp-profiler-dotnet",
   "packages/lsp-profiler-ui",
-  "dotnet/LspProfiler.DotNet.Engine",
-  "dotnet/LspProfiler.DotNet.Engine.Tests",
-  "dotnet/fixtures",
   "docs/models",
   "docs/specs/LSP-PROFILER-SPEC.md",
   "docs/plans/profiler-plan.md",

@@ -8,7 +8,7 @@ name: CodeQL
 # dependency-review (vulnerable packages) — CodeQL finds vulnerable CODE. Never
 # add security-rule linter plugins that re-cover CodeQL: no doubling up.
 #
-# Matrix = lspkit's languages that CodeQL supports (Rust, TypeScript, C#) plus
+# Matrix = lspkit's languages that CodeQL supports (Rust, TypeScript) plus
 # `actions`, which scans the workflow files themselves. F# has no CodeQL
 # support. Action SHAs are kept current by the github-actions Dependabot group
 # ([GITHUB-DEPENDABOT]).
@@ -58,7 +58,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # `build-mode: none` analyses Rust, TypeScript and C# without
+        # `build-mode: none` analyses Rust and TypeScript without
         # re-compiling what ci.yml already builds.
         include:
           - language: actions          # scans the workflow files themselves
@@ -66,8 +66,6 @@ jobs:
           - language: rust
             build-mode: none
           - language: javascript-typescript
-            build-mode: none
-          - language: csharp
             build-mode: none
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

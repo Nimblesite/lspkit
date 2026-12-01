@@ -27,7 +27,7 @@ Every spec section needs implementing code, tests, and logic that matches. Be pe
 ## Check each section, stopping at the first failure
 
 - **Code refs:** grep the literal ID outside `docs/`, `target/`, `.git/` and `*.md`. Any comment style counts. None → violation.
-- **Test refs:** grep the literal ID in test code (`tests/`, `*_test.rs`, `mod tests`, `packages/*/test/`, `src/test/`, `dotnet/*.Tests/`). None → violation.
+- **Test refs:** grep the literal ID in test code (`tests/`, `*_test.rs`, `mod tests`, `packages/*/test/`, `src/test/`). None → violation.
 - **Logic match:** read the section, then the code it cites. Flag wrong order, missing conditions, wrong comparisons, missing steps, wrong defaults, and extra behavior that contradicts the spec.
 
 ## Report

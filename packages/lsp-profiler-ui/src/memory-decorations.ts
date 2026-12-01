@@ -20,7 +20,7 @@ import { formatBytes } from "./profiler-styles";
 
 /** Per-line allocation data from the LSP server. */
 export interface MemoryAllocation {
-  /** Source path; absent for a type with no location, such as an array ([PROF-DOTNET-SOURCE]). */
+  /** Source path; absent for a type with no location, such as an array ([PROF-WIRE]). */
   file?: string;
   /** 1-based line; present exactly when `file` is. */
   line?: number;

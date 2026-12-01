@@ -2,7 +2,7 @@
 
 **Spec:** [CRATE-LAYOUT], [CRATE-RETIRE] and [Release & publishing](../specs/lspkit-spec.md#release--publishing) in [lspkit-spec.md](../specs/lspkit-spec.md). One-time setup and the release command live in [release-setup.md](../release-setup.md).
 
-The consolidated four-crate layout ships through the tag-only `release.yml` (latest: `v0.10.2`). SharpLsp and Deslop consume `lspkit`, `lspkit-server`, `lsp-profiler` and `lsp-profiler-dotnet` 0.10.
+The consolidated three-crate layout ships through the tag-only `release.yml` (latest: `v0.10.2`). SharpLsp and Deslop consume `lspkit`, `lspkit-server` and `lsp-profiler` from crates.io. The .NET profiler adapter moved into SharpLsp ([CRATE-LAYOUT-NO-ADAPTERS]).
 
 Finished items are deleted, not ticked; `git log` holds the history. Last verified **2026-12-01**.
 

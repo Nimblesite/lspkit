@@ -29,7 +29,7 @@ const FETCH_SETTLE_POLL_MS = 10;
 function proc(pid: number, overrides: Partial<ProcessInfo> = {}): ProcessInfo {
   return {
     pid, ppid: 1, name: `python-${pid}`, interpreterPath: "/usr/bin/python3.12",
-    script: `/app/p${pid}.py`, runtime: "python", runtimeVersion: "3.12.1", cpuPercent: pid, memoryBytes: pid * MB,
+    script: `/app/p${pid}.py`, runtime: "python", runtimeVersion: "3.12.1", cpuPercent: pid, physicalMemoryBytes: pid * MB, residentMemoryBytes: pid * MB,
     runtimeSecs: 10, user: "alice", requiresElevation: false,
     inWorkspace: false, launcher: null, debuggable: true, undebuggableReason: null,
     ...overrides,
@@ -130,7 +130,7 @@ suite("Processes — pure projection of store Signals (#148)", () => {
   });
 
   test("view state (sort, filter, debuggee) is centralised — one panel's change drives every subscriber", async () => {
-    const store = storeServing([proc(10, { cpuPercent: 1, memoryBytes: 99 * MB }), proc(20, { cpuPercent: 50, memoryBytes: MB })]);
+    const store = storeServing([proc(10, { cpuPercent: 1, physicalMemoryBytes: 99 * MB, residentMemoryBytes: 99 * MB }), proc(20, { cpuPercent: 50, physicalMemoryBytes: MB, residentMemoryBytes: MB })]);
     const panelA = subscribedProvider(store);
     const panelB = subscribedProvider(store);
     try {

@@ -58,19 +58,3 @@ updates:
         applies-to: security-updates
         patterns: ["*"]
 
-  - package-ecosystem: nuget
-    directory: /dotnet
-    target-branch: "dependabot-upgrades"
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 7
-    open-pull-requests-limit: 5
-    labels: ["dependencies"]
-    groups:
-      nuget:
-        applies-to: version-updates
-        patterns: ["*"]
-      nuget-security:
-        applies-to: security-updates
-        patterns: ["*"]

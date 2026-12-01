@@ -24,7 +24,7 @@ eleventyNavigation:
 
 ## How it fits together
 
-1. Your server mounts `lsp-profiler` and a runtime crate, such as `lsp-profiler-dotnet` for .NET.
+1. Your server mounts `lsp-profiler` and its own runtime for its language, written against the `Runtime` trait and kept in your server's repo. SharpLsp's .NET runtime lives in SharpLsp.
 2. The editor talks to it over one JSON-RPC protocol.
 3. `@nimblesite/lsp-profiler-ui` renders the results in VS Code.
 
@@ -34,7 +34,6 @@ eleventyNavigation:
 
 ```sh
 cargo add lsp-profiler
-cargo add lsp-profiler-dotnet   # for .NET language servers
 ```
 
 See it running in [SharpLsp and Osprey](/docs/examples/). The full design is in the [profiler spec](https://github.com/Nimblesite/lspkit/blob/main/docs/specs/LSP-PROFILER-SPEC.md).

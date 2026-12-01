@@ -13,7 +13,6 @@ argument-hint: "[--check-only] [--major] [crate-name]"
 
 - **Cargo:** `cargo outdated --workspace`, `cargo update --dry-run`. Versions live once, in the root `[workspace.dependencies]`.
 - **npm:** `npm outdated` in each `packages/*`. TypeScript stays on `^7`.
-- **.NET:** `dotnet list dotnet/ package --outdated`.
 - With `--check-only`, report and stop here.
 
 ## Read the docs

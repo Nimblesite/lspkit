@@ -32,7 +32,7 @@ export interface ProfileHotLine {
 /** Per-function profiling data from the LSP server. */
 export interface ProfileHotFunction {
   name: string;
-  /** Source path; absent for a frame the runtime could not place, such as a framework method ([PROF-DOTNET-CPU-SYMBOLS]). */
+  /** Source path; absent for a frame the runtime could not place, such as a framework method ([PROF-WIRE]). */
   file?: string;
   /** 1-based definition line; present exactly when `file` is. */
   line?: number;

@@ -26,10 +26,8 @@ endif
 # Git Bash; CI uses /bin/sh.
 ifeq ($(OS),Windows_NT)
   POSIX_SHELL ?= C:/Program Files/Git/bin/bash.exe
-  PYTHON ?= python
 else
   POSIX_SHELL ?= /bin/sh
-  PYTHON ?= python3
 endif
 
 # ---------------------------------------------------------------------------
@@ -56,7 +54,6 @@ build:
 test:
 	@echo "==> Testing (fail-fast + coverage + threshold)..."
 	rustup component add llvm-tools-preview
-	$(MAKE) _profiler_dotnet
 ifeq ($(OS),Windows_NT)
 	& "$(POSIX_SHELL)" scripts/rust-coverage.sh
 else
@@ -67,7 +64,6 @@ endif
 # thresholds all have to fail closed). This regression cannot be dropped.
 	$(MAKE) _coverage_check_test
 	$(MAKE) _typediagram_test
-	$(MAKE) _python_scripts_test
 	npm run build --prefix packages/lsp-profiler-ui
 	npm run test:debug --prefix packages/lsp-profiler-ui
 
@@ -78,7 +74,6 @@ lint:
 	$(MAKE) _profiler_spec_check
 	node scripts/link-skills.mjs --check
 	npm run lint --prefix packages/lsp-profiler-ui
-	$(MAKE) _dotnet_build
 
 ## fmt: Format all code in-place. Pass CHECK=1 for read-only check (CI use).
 fmt:
@@ -126,17 +121,6 @@ help:
 # Private sub-recipes (NOT in .PHONY public list; underscore-prefixed)
 # ---------------------------------------------------------------------------
 
-## The profiler's .NET engine and the fixture its e2e tests profile (Release).
-## lsp-profiler-dotnet's tests run both. [PROF-TESTING]
-_profiler_dotnet: _dotnet_build
-	dotnet test -c Release dotnet/LspProfiler.DotNet.Engine.Tests
-
-## Every .NET project, analyzers at latest-all, warnings as errors (dotnet/Directory.Build.props).
-_dotnet_build:
-	dotnet build -c Release dotnet/LspProfiler.DotNet.Engine
-	dotnet build -c Release dotnet/fixtures/HotLeakApp
-	dotnet build -c Release dotnet/fixtures/HotLeakAppFs
-
 ## The profiler's gitignored wire model ([PROF-WIRE-GEN]). build.rs regenerates
 ## it on every build; rustfmt needs it before anything has been built.
 _profiler_codegen:
@@ -146,11 +130,6 @@ _profiler_codegen:
 ## and the .claude/skills links to .agents/skills.
 _typediagram_test:
 	node --test scripts/typediagram/generate.test.mjs scripts/typediagram/run-cli.test.mjs scripts/link-skills.test.mjs
-
-## The Python runtime's injected scripts, run in a real interpreter. The crate
-## is parked and does not build, so its scripts are tested here ([PROF-MEMORY-STOP]).
-_python_scripts_test:
-	$(PYTHON) -m unittest discover -s crates/lsp-profiler-python/tests/python -p "test_*.py"
 
 ## Every [PROF-*] citation in the profiler resolves to one spec heading.
 _profiler_spec_check:

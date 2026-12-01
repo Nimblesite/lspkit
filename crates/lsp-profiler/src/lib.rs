@@ -17,6 +17,7 @@ pub mod cooperative;
 pub mod diagnostics;
 pub mod error;
 pub mod export;
+pub mod footprint;
 pub mod memory;
 pub mod ndjson;
 pub mod presets;

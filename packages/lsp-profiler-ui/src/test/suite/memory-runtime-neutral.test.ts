@@ -59,7 +59,7 @@ suite('Memory UI — runtime-reported type names survive to the screen', () => {
         assert.strictEqual(snap.topAllocations[0]?.file, '/src/main.py');
     });
 
-    // [PROF-DOTNET-SOURCE] + [PROF-WIRE]: an array, or a framework type, has no
+    // [PROF-WIRE]: an array, or a framework type, has no
     // location. It still appears in the UI, by name only: no `""` file, no line 0.
     test('a site with no location reaches the dashboard by name, with no invented file or line', () => {
         const snap = toDashboardSnapshot(toMemoryIngestResult(snapshotResult([

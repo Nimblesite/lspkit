@@ -206,8 +206,9 @@ fn to_info(
         executable: classification.executable,
         entry: classification.entry,
         cpu_percent: f64::from(process.cpu_usage()),
-        memory_bytes: i64::try_from(process.memory()).unwrap_or(i64::MAX),
-        runtime_secs: i64::try_from(process.run_time()).unwrap_or(i64::MAX),
+        physical_memory_bytes: crate::footprint::physical_bytes(process).map(saturating_i64),
+        resident_memory_bytes: saturating_i64(process.memory()),
+        runtime_secs: saturating_i64(process.run_time()),
         user: table.user_of(process),
         requires_elevation: classification.requires_elevation,
         in_workspace,
@@ -215,6 +216,11 @@ fn to_info(
         attachable: classification.unattachable_reason.is_none(),
         unattachable_reason: classification.unattachable_reason,
     }
+}
+
+/// `value` as a wire `Int`, saturating at `i64::MAX`.
+fn saturating_i64(value: u64) -> i64 {
+    i64::try_from(value).unwrap_or(i64::MAX)
 }
 
 /// Whether `pid` names a live process at all, recognised or not.

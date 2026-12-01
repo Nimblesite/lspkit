@@ -38,12 +38,6 @@ jobs:
           toolchain: 1.100.0
           components: rustfmt, clippy, llvm-tools-preview
 
-      # The profiler's .NET engine and the fixture its e2e tests profile build in
-      # `make test` (net8.0, rolled forward to the SDK pinned in global.json). [PROF-TESTING]
-      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
-        with:
-          global-json-file: global.json
-
       # crates/lsp-profiler/build.rs generates the wire model from
       # docs/models/profiler.td with typeDiagram. [PROF-WIRE-GEN]
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -107,13 +101,6 @@ jobs:
 
       - name: Build
         run: make build
-
-      # release.yml packs these only on a tag; packing one runtime id and
-      # consuming both packages here keeps a broken package (or a third-party
-      # license outside the allow-list) from surfacing only at release time.
-      # [REL-CONSUMER-ASSETS]
-      - name: Consumer packages (linux-x64)
-        run: sh scripts/consumer-kit-check.sh "${RUNNER_TEMP}/assets" linux-x64
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

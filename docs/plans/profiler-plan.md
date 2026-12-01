@@ -2,7 +2,7 @@
 
 **Spec:** [LSP-PROFILER-SPEC.md](../specs/LSP-PROFILER-SPEC.md)
 
-**Goal:** one profiler for every lspkit language server. Each runtime crate (the CLR today; Python, Dart and Rust later) gets the same CPU and memory profiling through the same Rust layer, wire and UI library. SharpLsp is the first consumer. Python is parked.
+**Goal:** one profiler for every lspkit language server. Each language server's own runtime adapter ([PROF-ADAPTERS-EXTERNAL]) gets the same CPU and memory profiling through the same Rust layer, wire and UI library. SharpLsp (.NET) and Osprey (native) are the consumers.
 
 Finished items are deleted, not ticked; `git log` holds the history. Last verified **2026-12-01**.
 
@@ -17,11 +17,6 @@ Finished items are deleted, not ticked; `git log` holds the history. Last verifi
 - [ ] `GcResult` reports real collection counts; `collected` is still 1/0 for "a collection was observed".
 - [ ] Host-boundary tests [PROF-TESTING] for diagnostics merging and progress begin/end, once those land.
 
-## .NET engine and runtime [PROF-DOTNET]
-
-- [ ] Packaging: framework-dependent publish output, a size budget and licence notices for the bundled packages. SharpLsp copies the engine's `bin/Release` directory beside its server binary today.
-- [ ] Windows validation of the heap snapshot and symbolization. macOS runs locally and Linux runs in CI; Windows has no CI job.
-
 ## UI library [PROF-UI]
 
 - [ ] Port SharpLsp's retention-graph extras onto the neutral `RefGraph` [PROF-UI-REFGRAPH]: nested expansion, filters, SVG/PNG export and the browser harness. Sources are in SharpLsp's history (`src/editors/vscode/src/profiler-graph*.ts`, `profiler-graph-webview.mts`).
@@ -33,8 +28,6 @@ Tracked in SharpLsp's `docs/plans/PROFILER-PLAN.md`, section "Migration to lsp-p
 
 - [ ] Decide and specify before a SharpLsp release: live counters (`metrics`), opening a recorded `.nettrace` (`import`), object field inspection (`inspect`), keeping a dump for external tools.
 
-## Parked runtimes
+## Courier [PROF-COURIER]
 
-- [ ] **Python** (`crates/lsp-profiler-python`, helper as its `[[bin]]`): excluded from the workspace, no `lib.rs`; 78 legacy `PROFILE-*` citations to rename; must adopt the stop-drain and the executeCommand mapping. Before un-parking, replace the console-marker results of the cooperative CPU path and the memory courier (`__LSPPROF_*`), which [PROF-INVARIANTS] forbids.
-- [ ] **Basilisk** has no profiler until it is rewired onto this library and the Python runtime.
-- [ ] **Dart, Rust/native**: not specified [PROF-SCOPE]. Each is one crate implementing `Runtime`.
+- [ ] Replace the console-marker results of the cooperative CPU path and the memory courier (`__LSPPROF_*`), which [PROF-INVARIANTS] forbids, with structured results. Its only adapter (Python) was deleted with the move of adapters out of lspkit; delete the courier instead if no consumer adopts it.

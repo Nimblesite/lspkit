@@ -209,3 +209,34 @@ async fn owned_sinks_detach_when_their_registration_drops() {
         "{held} ended connections' sinks are still attached to the bus"
     );
 }
+
+/// [MEM-LIFETIME-DIAGNOSTICS-SINK] A registration outliving its bus neither
+/// keeps the bus alive nor fails when it drops, and still releases its sink.
+#[tokio::test]
+async fn a_registration_that_outlives_its_bus_drops_cleanly() {
+    let recorder = Arc::new(Recorder {
+        batches: Mutex::new(Vec::new()),
+    });
+    let released = Arc::downgrade(&recorder);
+    let bus = DiagnosticsBus::new();
+    let registration = bus.attach_owned(sink(Arc::clone(&recorder)));
+    bus.publish(make_batch("file:///a.rs", 1, 1)).await;
+    assert_eq!(
+        recorder.batches.lock().map(|b| b.len()).unwrap_or_default(),
+        1
+    );
+    assert_eq!(format!("{registration:?}"), "SinkRegistration { .. }");
+    drop(bus);
+    drop(recorder);
+    assert_eq!(
+        released.strong_count(),
+        0,
+        "the dropped bus released its sink"
+    );
+    drop(registration);
+    assert_eq!(
+        released.strong_count(),
+        0,
+        "dropping the orphaned registration is a no-op"
+    );
+}

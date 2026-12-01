@@ -206,7 +206,7 @@ fn to_info(
         executable: classification.executable,
         entry: classification.entry,
         cpu_percent: f64::from(process.cpu_usage()),
-        memory_bytes: i64::try_from(process.memory()).unwrap_or(i64::MAX),
+        memory_bytes: i64::try_from(crate::footprint::charged_bytes(process)).unwrap_or(i64::MAX),
         runtime_secs: i64::try_from(process.run_time()).unwrap_or(i64::MAX),
         user: table.user_of(process),
         requires_elevation: classification.requires_elevation,

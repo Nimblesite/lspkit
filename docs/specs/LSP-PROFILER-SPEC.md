@@ -223,7 +223,7 @@ The `processes` command reads the OS process table once (`sysinfo`), with no ele
 - `pid`, `ppid`, name and executable;
 - the entry (script or assembly);
 - the runtime and its version;
-- CPU and resident memory;
+- CPU, and the memory the OS charges the process ([PROF-PROCESSES-MEMORY]);
 - user, launcher, workspace membership;
 - whether elevation is needed;
 - `attachable`, and the reason when it is not.
@@ -233,6 +233,18 @@ Attachable processes sort by CPU, and non-attachable ones sort last.
 ### [PROF-PROCESSES-SCOPE] Scope
 
 Every process a runtime recognises is returned. Workspace membership and debugger plumbing are display attributes, not filters. Logs record counts only, never argv or user names.
+
+### [PROF-PROCESSES-MEMORY] Memory
+
+`memory_bytes` is the memory the OS charges the process, the figure its own tools show, not the resident set. Resident set size understates a long-running process because pages the kernel has compressed or swapped out leave it.
+
+| Platform | Figure |
+|---|---|
+| macOS | physical footprint (`ri_phys_footprint` from `proc_pid_rusage`), as Activity Monitor shows |
+| Linux | resident plus swapped (`VmRSS` + `VmSwap`) |
+| Windows | private commit (`PrivateUsage`) |
+
+When the platform figure cannot be read, the resident set is reported.
 
 ### [PROF-PROCESSES-KILL] Kill
 

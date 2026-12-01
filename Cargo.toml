@@ -146,6 +146,8 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 inferno = { version = "0.12", default-features = false }
 num-traits = "0.2"
 sysinfo = { version = "0.39.3", default-features = false, features = ["system", "user"] }
+libproc = { version = "0.15.0", default-features = false }
+procfs = { version = "0.18.0", default-features = false }
 tempfile = "3"
 
 # Tree-sitter (optional: the `treesitter` feature of lspkit)

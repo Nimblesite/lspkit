@@ -22,19 +22,19 @@ export const CPYTHON_PROFILERS = {
 export const STUB_PROCESSES: readonly ProcessInfo[] = [
   {
     pid: 100, ppid: 1, name: "python3.12", interpreterPath: "/usr/bin/python3.12",
-    script: "/app/web.py", runtime: "python", runtimeVersion: "3.12.1", cpuPercent: 5, memoryBytes: 50 * MB,
+    script: "/app/web.py", runtime: "python", runtimeVersion: "3.12.1", cpuPercent: 5, physicalMemoryBytes: 50 * MB, residentMemoryBytes: 50 * MB,
     runtimeSecs: 10, user: "alice", requiresElevation: false,
     inWorkspace: true, launcher: null, debuggable: true, undebuggableReason: null,
   },
   {
     pid: 200, ppid: 1, name: "python3.11", interpreterPath: "/usr/bin/python3.11",
-    script: "/app/worker.py", runtime: "python", runtimeVersion: "3.11.7", cpuPercent: 42, memoryBytes: 10 * MB,
+    script: "/app/worker.py", runtime: "python", runtimeVersion: "3.11.7", cpuPercent: 42, physicalMemoryBytes: 10 * MB, residentMemoryBytes: 10 * MB,
     runtimeSecs: 99, user: "bob", requiresElevation: true,
     inWorkspace: false, launcher: null, debuggable: true, undebuggableReason: null,
   },
   {
     pid: 300, ppid: 200, name: "python3.12", interpreterPath: "/usr/bin/python3.12",
-    script: "/app/uvicorn.py", runtime: "python", runtimeVersion: "3.12.1", cpuPercent: 1, memoryBytes: 99 * MB,
+    script: "/app/uvicorn.py", runtime: "python", runtimeVersion: "3.12.1", cpuPercent: 1, physicalMemoryBytes: 99 * MB, residentMemoryBytes: 99 * MB,
     runtimeSecs: 5, user: "alice", requiresElevation: false,
     inWorkspace: false, launcher: "uvicorn", debuggable: true, undebuggableReason: null,
   },
@@ -177,7 +177,7 @@ export function actionRows(rows: vscode.TreeItem[]): vscode.TreeItem[] {
 /** A debugger-machinery row: listed, but non-debuggable (the 🚫 / grey / sunk case). */
 export const MACHINERY: ProcessInfo = {
   pid: 900, ppid: 1, name: "python3.12", interpreterPath: "/usr/bin/python3.12",
-  script: null, runtime: "python", runtimeVersion: "3.12.1", cpuPercent: 99, memoryBytes: 5 * MB,
+  script: null, runtime: "python", runtimeVersion: "3.12.1", cpuPercent: 99, physicalMemoryBytes: 5 * MB, residentMemoryBytes: 5 * MB,
   runtimeSecs: 3, user: "alice", requiresElevation: false,
   inWorkspace: false, launcher: null, debuggable: false,
   undebuggableReason: "debugger machinery",

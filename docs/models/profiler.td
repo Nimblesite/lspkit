@@ -166,8 +166,14 @@ type ProcessInfo {
   entry: Option<String>
   # CPU usage in percent of one core.
   cpu_percent: Float
-  # Resident memory in bytes.
-  memory_bytes: Int
+  # Physical memory the OS charges the process, in bytes: the macOS physical
+  # footprint, Linux resident plus swapped, the Windows private commit.
+  # Absent when the OS figure cannot be read. [PROF-PROCESSES-MEMORY]
+  physical_memory_bytes: Option<Int>
+  # Resident set size (RSS) in bytes: pages in RAM right now. Not physical
+  # memory: it omits compressed and swapped pages, so it understates a
+  # long-running process.
+  resident_memory_bytes: Int
   # Seconds since the process started.
   runtime_secs: Int
   # Owning user, when known.

@@ -1,4 +1,5 @@
-//! A listed process's memory is what the OS charges it, not its resident set.
+//! A listed process reports the physical memory the OS charges it, and its
+//! resident set separately, so neither is mistaken for the other.
 //! Tests [PROF-PROCESSES-MEMORY].
 
 use std::path::Path;
@@ -13,8 +14,11 @@ use crate::support::{at, call, service, Child};
 /// Slack for pages the idle child touches between the two readings.
 const DRIFT_BYTES: i64 = 64 * 1024;
 
-/// The `memory_bytes` the process list reports for `pid`, if it is listed.
-async fn listed_memory(pid: u32, output: &Path) -> Option<i64> {
+/// `ps` reports the resident set in KiB.
+const KIB: i64 = 1024;
+
+/// The process-list entry for `pid`, if it is listed.
+async fn listed(pid: u32, output: &Path) -> Option<Value> {
     let (service, _) = service(&[pid], output);
     let list = call(
         &service,
@@ -24,8 +28,7 @@ async fn listed_memory(pid: u32, output: &Path) -> Option<i64> {
     .await;
     at(&list, "/processes")
         .as_array()
-        .and_then(|all| all.iter().find(|p| at(p, "/pid") == pid))
-        .and_then(|p| at(p, "/memory_bytes").as_i64())
+        .and_then(|all| all.iter().find(|p| at(p, "/pid") == pid).cloned())
 }
 
 /// macOS's own accounting for `pid`: the `footprint` tool's JSON, which is the
@@ -44,19 +47,50 @@ fn os_footprint(pid: u32, dir: &Path) -> Option<i64> {
     at(&report, "/processes/0/footprint").as_i64()
 }
 
+/// The resident set `ps` reports for `pid`, in bytes.
+fn os_resident(pid: u32) -> Option<i64> {
+    let output = Command::new("ps")
+        .args(["-o", "rss=", "-p"])
+        .arg(pid.to_string())
+        .output()
+        .ok()?;
+    let kib: i64 = String::from_utf8(output.stdout).ok()?.trim().parse().ok()?;
+    Some(kib * KIB)
+}
+
+/// Asserts `listed` is within [`DRIFT_BYTES`] of what the OS reports.
+fn assert_near(what: &str, listed: i64, os: i64) {
+    assert!(
+        (listed - os).abs() <= DRIFT_BYTES,
+        "{what}: listed {listed} bytes, the OS reports {os}"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
-async fn a_listed_process_reports_its_physical_footprint_not_its_rss() {
+async fn a_listed_process_reports_physical_memory_and_its_rss_separately() {
     let child = Child::spawn().expect("spawn an idle child");
     let dir = tempfile::tempdir().expect("scratch dir");
-    let listed = listed_memory(child.pid(), dir.path())
+    let process = listed(child.pid(), dir.path())
         .await
-        .expect("the claimed child is listed with its memory");
-    assert!(listed > 0, "memory is reported: {listed}");
+        .expect("the claimed child is listed");
+    let physical = at(&process, "/physical_memory_bytes")
+        .as_i64()
+        .expect("physical memory is reported");
+    let resident = at(&process, "/resident_memory_bytes")
+        .as_i64()
+        .expect("the resident set is reported separately");
+    assert!(physical > 0, "physical memory is positive: {physical}");
+    assert!(resident > 0, "the resident set is positive: {resident}");
+    assert!(
+        process.get("memory_bytes").is_none(),
+        "no ambiguous memory field remains: {process}"
+    );
+    if cfg!(unix) {
+        let rss = os_resident(child.pid()).expect("ps reads the child");
+        assert_near("resident set", resident, rss);
+    }
     if cfg!(target_os = "macos") {
         let charged = os_footprint(child.pid(), dir.path()).expect("footprint reads the child");
-        assert!(
-            (listed - charged).abs() <= DRIFT_BYTES,
-            "listed {listed} bytes, macOS charges {charged}"
-        );
+        assert_near("physical footprint", physical, charged);
     }
 }

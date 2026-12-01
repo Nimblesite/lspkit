@@ -223,7 +223,7 @@ The `processes` command reads the OS process table once (`sysinfo`), with no ele
 - `pid`, `ppid`, name and executable;
 - the entry (script or assembly);
 - the runtime and its version;
-- CPU, and the memory the OS charges the process ([PROF-PROCESSES-MEMORY]);
+- CPU, the physical memory the OS charges the process, and its resident set ([PROF-PROCESSES-MEMORY]);
 - user, launcher, workspace membership;
 - whether elevation is needed;
 - `attachable`, and the reason when it is not.
@@ -236,7 +236,9 @@ Every process a runtime recognises is returned. Workspace membership and debugge
 
 ### [PROF-PROCESSES-MEMORY] Memory
 
-`memory_bytes` is the memory the OS charges the process, the figure its own tools show, not the resident set. Resident set size understates a long-running process because pages the kernel has compressed or swapped out leave it.
+Each process carries two memory figures, never one ambiguous one.
+
+`physical_memory_bytes` is the physical memory the OS charges the process, the figure its own tools show. It is the figure the UI leads with.
 
 | Platform | Figure |
 |---|---|
@@ -244,7 +246,9 @@ Every process a runtime recognises is returned. Workspace membership and debugge
 | Linux | resident plus swapped (`VmRSS` + `VmSwap`) |
 | Windows | private commit (`PrivateUsage`) |
 
-When the platform figure cannot be read, the resident set is reported.
+It is absent when the platform figure cannot be read (the process exited, access is denied, or the platform has none). It is never filled with the resident set.
+
+`resident_memory_bytes` is the resident set size (RSS): the pages in RAM right now. It is not physical memory. It understates a long-running process, because pages the kernel has compressed or swapped out leave it. The UI shows it only labelled as the resident set ([PROF-UI-PROCESSES]).
 
 ### [PROF-PROCESSES-KILL] Kill
 
@@ -593,9 +597,11 @@ The library reads `experimental.lspProfiler`. A runtime without CPU shows no CPU
 
 The processes view shows:
 
-- one row per process: name or entry, PID, runtime and version, CPU, memory, and launcher, workspace and elevation hints;
+- one row per process: name or entry, PID, runtime and version, CPU, physical memory, and launcher, workspace and elevation hints;
 - for an unattachable process, its reason;
 - the active session's marker.
+
+The row's memory figure is physical memory, labelled `physical`, and sorting by memory orders by it ([PROF-PROCESSES-MEMORY]). The tooltip lists `Physical memory` first, then `Resident set (RSS, not physical memory)`. When physical memory is unreadable the row shows the resident set labelled `RSS`, and the tooltip says physical memory is unavailable. No figure is ever labelled plain "memory".
 
 Rows open grouped by runtime version. The group action cycles runtime version → executable → user → parent process → none, then back to runtime version.
 

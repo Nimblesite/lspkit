@@ -129,7 +129,27 @@ function launcherChip(process: ProcessInfo): string {
 function rowDescription(process: ProcessInfo, profilingThis: boolean): string {
   const version = process.runtimeVersion ?? "—";
   const profilingSuffix = profilingThis ? " · profiling" : "";
-  return `${launcherChip(process)}PID ${String(process.pid)} · ${version} · ${process.cpuPercent.toFixed(1)}% · ${formatBytes(process.memoryBytes)}${profilingSuffix}`;
+  return `${launcherChip(process)}PID ${String(process.pid)} · ${version} · ${process.cpuPercent.toFixed(1)}% · ${memoryChip(process)}${profilingSuffix}`;
+}
+
+/**
+ * The row's memory figure: physical memory, labelled. Only when the OS figure
+ * is unreadable does the row fall back to the resident set, labelled RSS so it
+ * never passes for physical memory ([PROF-PROCESSES-MEMORY]).
+ */
+function memoryChip(process: ProcessInfo): string {
+  return process.physicalMemoryBytes === null
+    ? `RSS ${formatBytes(process.residentMemoryBytes)}`
+    : `${formatBytes(process.physicalMemoryBytes)} physical`;
+}
+
+/** The tooltip's memory lines: physical memory first, then the labelled resident set. */
+function memoryFacts(process: ProcessInfo): string[] {
+  const physical = process.physicalMemoryBytes === null ? "unavailable" : formatBytes(process.physicalMemoryBytes);
+  return [
+    `Physical memory: ${physical}`,
+    `Resident set (RSS, not physical memory): ${formatBytes(process.residentMemoryBytes)}`,
+  ];
 }
 
 /**
@@ -167,7 +187,8 @@ function rowFacts(process: ProcessInfo, runtimeName: string): string[] {
     process.interpreterPath === null ? "" : `Executable: ${process.interpreterPath}`,
     process.script === null ? "" : `Entry: ${process.script}`,
     `${runtimeName}: ${process.runtimeVersion ?? "unknown"}`,
-    `CPU: ${process.cpuPercent.toFixed(1)}%  ·  Memory: ${formatBytes(process.memoryBytes)}`,
+    `CPU: ${process.cpuPercent.toFixed(1)}%`,
+    ...memoryFacts(process),
     `Runtime: ${formatRuntime(process.runtimeSecs)}`,
     process.user === null ? "" : `User: ${process.user}`,
     process.launcher === null ? "" : `Launcher: ${process.launcher}`,

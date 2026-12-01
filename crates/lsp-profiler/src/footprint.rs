@@ -1,4 +1,5 @@
-//! The memory the OS charges a process, which is what its own tools show.
+//! The physical memory the OS charges a process, which is what its own tools
+//! show.
 //! Implements [PROF-PROCESSES-MEMORY].
 //!
 //! Resident set size understates a long-running process: pages the kernel has
@@ -8,32 +9,29 @@
 
 use sysinfo::Process;
 
-/// The bytes the OS charges `process`, falling back to its resident set when
-/// the platform figure cannot be read (the process exited, or access is denied).
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-#[must_use]
-pub fn charged_bytes(process: &Process) -> u64 {
-    platform_bytes(process).unwrap_or_else(|| process.memory())
-}
-
-/// Windows: the private commit (`PrivateUsage`), which sysinfo reports as
-/// virtual memory.
+/// The physical memory the OS charges `process`, or `None` when the platform
+/// figure cannot be read (the process exited, access is denied, or the
+/// platform has none). Never the resident set.
 #[cfg(windows)]
 #[must_use]
-pub fn charged_bytes(process: &Process) -> u64 {
-    process.virtual_memory()
+pub fn physical_bytes(process: &Process) -> Option<u64> {
+    Some(process.virtual_memory())
 }
 
-/// Any other platform has only the resident set.
+/// The physical memory the OS charges `process`, or `None` when the platform
+/// figure cannot be read (the process exited, access is denied, or the
+/// platform has none). Never the resident set.
 #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 #[must_use]
-pub fn charged_bytes(process: &Process) -> u64 {
-    process.memory()
+pub fn physical_bytes(_process: &Process) -> Option<u64> {
+    None
 }
 
-/// macOS: `ri_phys_footprint` from `proc_pid_rusage`.
+/// macOS: `ri_phys_footprint` from `proc_pid_rusage`, or `None` when it
+/// cannot be read.
 #[cfg(target_os = "macos")]
-fn platform_bytes(process: &Process) -> Option<u64> {
+#[must_use]
+pub fn physical_bytes(process: &Process) -> Option<u64> {
     use libproc::libproc::pid_rusage::{pidrusage, RUsageInfoV2};
     let pid = i32::try_from(process.pid().as_u32()).ok()?;
     pidrusage::<RUsageInfoV2>(pid)
@@ -41,9 +39,11 @@ fn platform_bytes(process: &Process) -> Option<u64> {
         .map(|usage| usage.ri_phys_footprint)
 }
 
-/// Linux: resident plus swapped (`VmRSS` + `VmSwap`), both in KiB.
+/// Linux: resident plus swapped (`VmRSS` + `VmSwap`, both in KiB), or `None`
+/// when `/proc` cannot be read.
 #[cfg(target_os = "linux")]
-fn platform_bytes(process: &Process) -> Option<u64> {
+#[must_use]
+pub fn physical_bytes(process: &Process) -> Option<u64> {
     const KIB: u64 = 1024;
     let pid = i32::try_from(process.pid().as_u32()).ok()?;
     let status = procfs::process::Process::new(pid).ok()?.status().ok()?;

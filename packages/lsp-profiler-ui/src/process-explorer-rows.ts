@@ -42,7 +42,10 @@ export interface ProcessInfo {
   readonly runtime: string;
   readonly runtimeVersion: string | null;
   readonly cpuPercent: number;
-  readonly memoryBytes: number;
+  /** Physical memory the OS charges the process; `null` when unreadable ([PROF-PROCESSES-MEMORY]). */
+  readonly physicalMemoryBytes: number | null;
+  /** Resident set size (RSS). Not physical memory: it omits compressed and swapped pages. */
+  readonly residentMemoryBytes: number;
   readonly runtimeSecs: number;
   readonly user: string | null;
   readonly requiresElevation: boolean;
@@ -74,7 +77,7 @@ export const SORT_LABEL: Readonly<Record<SortMode, string>> = {
 /** Per-mode row comparators; `sortProcesses` wraps these to sink non-debuggable rows. */
 export const SORT_COMPARATORS: Readonly<Record<SortMode, (left: ProcessInfo, right: ProcessInfo) => number>> = {
   cpu: (left, right) => right.cpuPercent - left.cpuPercent,
-  memory: (left, right) => right.memoryBytes - left.memoryBytes,
+  memory: (left, right) => (right.physicalMemoryBytes ?? 0) - (left.physicalMemoryBytes ?? 0),
   pid: (left, right) => left.pid - right.pid,
   name: (left, right) => left.name.localeCompare(right.name),
   runtime: (left, right) => right.runtimeSecs - left.runtimeSecs,

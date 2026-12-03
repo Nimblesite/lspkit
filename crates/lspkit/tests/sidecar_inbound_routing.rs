@@ -1,7 +1,7 @@
 //! Rendered native consumer/producer sessions. [LSP-PULL-TRANSPORT]
 //! The CLI owns the shared reader; tests observe its output and real process exit.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use common::{at, entry};
 
@@ -122,10 +122,12 @@ async fn backend_io_failure_stays_an_honest_error() {
     let replies = responses(&events);
     assert_eq!(replies.len(), 1);
     assert_eq!(at(entry(&replies, 0), "/id"), 7);
-    assert!(at(entry(&replies, 0), "/error")
-        .as_str()
-        .unwrap_or_default()
-        .contains("read failed"));
+    assert!(
+        at(entry(&replies, 0), "/error")
+            .as_str()
+            .unwrap_or_default()
+            .contains("read failed")
+    );
     assert_closed(&events);
 }
 

@@ -4,7 +4,7 @@
 
 use std::io::{Cursor, ErrorKind};
 
-use lspkit_server::jsonrpc::{read_message, MAX_FRAME_BYTES, MAX_HEADER_BYTES};
+use lspkit_server::jsonrpc::{MAX_FRAME_BYTES, MAX_HEADER_BYTES, read_message};
 use lspkit_server::{FramingError, Message};
 use tokio::io::BufReader;
 

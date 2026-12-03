@@ -2,7 +2,7 @@
 //! Isolated public-API tests are necessary to observe ownership without RSS noise.
 
 use lspkit::sidecar::Correlator;
-use lspkit::sidecar::{inbound, write_frame, DEFAULT_MAX_FRAME};
+use lspkit::sidecar::{DEFAULT_MAX_FRAME, inbound, write_frame};
 use std::sync::{Arc, Weak};
 use tokio::io::DuplexStream;
 use tokio::runtime::{Builder, Runtime};
@@ -25,11 +25,13 @@ fn resolved_requests_release_their_channel_allocations() {
         correlator
             .resolve(id, std::array::from_fn::<_, PAYLOAD_BYTES, _>(|_| 0_u8))
             .expect("resolve live request");
-        assert!(receiver
-            .try_recv()
-            .expect("consume response")
-            .into_iter()
-            .all(|byte| byte == 0));
+        assert!(
+            receiver
+                .try_recv()
+                .expect("consume response")
+                .into_iter()
+                .all(|byte| byte == 0)
+        );
         assert_eq!(correlator.pending_count(), 0);
     }
     assert_eq!(correlator.pending_count(), 0);
@@ -44,7 +46,10 @@ fn abandoned_requests_release_their_channel_allocations() {
     }
     let retained = correlator.pending_count();
     let retained_payload_bytes = retained * std::mem::size_of::<[u8; PAYLOAD_BYTES]>();
-    assert_eq!(retained, 0, "{retained} abandoned oneshot senders still own at least {retained_payload_bytes} bytes of heap response slots; no receivers or request work remain");
+    assert_eq!(
+        retained, 0,
+        "{retained} abandoned oneshot senders still own at least {retained_payload_bytes} bytes of heap response slots; no receivers or request work remain"
+    );
 }
 
 /// Observe scheduler quiescence, rather than guessing how many yields a task needs.
@@ -53,16 +58,16 @@ fn observed_runtime() -> Result<(Runtime, mpsc::UnboundedReceiver<()>), std::io:
     let runtime = Builder::new_current_thread()
         .enable_all()
         .on_thread_park(move || {
-            let _ = idle.send(());
+            let _observer_gone = idle.send(()).is_err();
         })
         .build()?;
     Ok((runtime, observed))
 }
 
 /// Give a real framed reader a heap-owned decoder and complete its first exchange.
-async fn tracked_reader(
-) -> Result<(inbound::Inbound<Vec<u8>>, DuplexStream, Weak<Vec<u8>>), Box<dyn std::error::Error>> {
-    let allocation = Arc::new(vec![0_u8; PAYLOAD_BYTES]);
+async fn tracked_reader()
+-> Result<(inbound::Inbound<Vec<u8>>, DuplexStream, Weak<[u8]>), Box<dyn std::error::Error>> {
+    let allocation: Arc<[u8]> = Arc::from(vec![0_u8; PAYLOAD_BYTES]);
     let weak = Arc::downgrade(&allocation);
     let (mut writer, reader) = tokio::io::duplex(PIPE_BYTES);
     let mut inbound = inbound::spawn(
@@ -80,7 +85,7 @@ async fn tracked_reader(
 }
 
 /// Keep a heap allocation alive exactly as long as the decoder remains owned.
-fn tracked_decoder(allocation: Arc<Vec<u8>>) -> impl Fn(Vec<u8>) -> Result<Vec<u8>, String> {
+fn tracked_decoder(allocation: Arc<[u8]>) -> impl Fn(Vec<u8>) -> Result<Vec<u8>, String> {
     move |frame| {
         let _payload = std::hint::black_box(&allocation);
         Ok(frame)
@@ -90,7 +95,7 @@ fn tracked_decoder(allocation: Arc<Vec<u8>>) -> impl Fn(Vec<u8>) -> Result<Vec<u
 /// Keep peers open through scheduler quiescence; no EOF can hide an owner-drop leak.
 async fn retained_readers(
     idle: &mut mpsc::UnboundedReceiver<()>,
-) -> Result<(Vec<Weak<Vec<u8>>>, usize), Box<dyn std::error::Error>> {
+) -> Result<(Vec<Weak<[u8]>>, usize), Box<dyn std::error::Error>> {
     let readers =
         futures_util::future::try_join_all((0..REQUESTS).map(|_| tracked_reader())).await?;
     let (writers, allocations): (Vec<_>, Vec<_>) = readers
@@ -115,5 +120,8 @@ fn dropped_inbound_readers_release_their_decoder_allocations() {
         .expect("real framed exchanges");
     drop(runtime);
     assert!(allocations.iter().all(|weak| weak.strong_count() == 0));
-    assert_eq!(retained, 0, "{retained} dropped inbound readers retain {PAYLOAD_BYTES}-byte decoder allocations after the executor becomes idle");
+    assert_eq!(
+        retained, 0,
+        "{retained} dropped inbound readers retain {PAYLOAD_BYTES}-byte decoder allocations after the executor becomes idle"
+    );
 }

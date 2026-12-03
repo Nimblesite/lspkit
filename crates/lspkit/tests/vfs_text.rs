@@ -4,7 +4,7 @@
 //! marks) × cursor placement: start/middle/end of word, between words, empty
 //! lines, out-of-range line and character, underscores and digits.
 
-use lspkit::vfs::{word_at, Position, PositionEncoding, Range};
+use lspkit::vfs::{Position, PositionEncoding, Range, word_at};
 
 #[path = "vfs_text_common/mod.rs"]
 mod vfs_text_common;

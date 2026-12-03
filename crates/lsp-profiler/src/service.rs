@@ -10,8 +10,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tracing::{debug, info, warn};
 
@@ -20,15 +20,14 @@ use crate::diagnostics::DiagnosticStyle;
 use crate::error::ProfilerError;
 use crate::memory::diagnostics::MemoryHotspotConfig;
 use crate::memory::session::{MemorySessionManager, MemorySettings};
-use crate::presets::{resolve, SamplingRequest};
+use crate::presets::{SamplingRequest, resolve};
 use crate::report::build_report;
 use crate::runtime::Runtime;
 use crate::session::CpuSessionManager;
 use crate::wire::{
-    methods, CooperativeAttachParams, CooperativeScript, CooperativeScriptParams,
-    KillProcessParams, KillProcessResult, ProcessList, ProcessListParams, ProfileReport,
-    ProfileSessionList, ProfileSessionParams, ProfilerCapabilities, StartProfileParams,
-    StartProfileResult,
+    CooperativeAttachParams, CooperativeScript, CooperativeScriptParams, KillProcessParams,
+    KillProcessResult, ProcessList, ProcessListParams, ProfileReport, ProfileSessionList,
+    ProfileSessionParams, ProfilerCapabilities, StartProfileParams, StartProfileResult, methods,
 };
 use crate::{cooperative, process};
 

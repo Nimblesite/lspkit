@@ -1,8 +1,8 @@
 //! End-to-end tests for [`lspkit_server::jsonrpc`] framing and types.
 
-use lspkit_server::jsonrpc::{read_message_within, MAX_FRAME_BYTES, MAX_HEADER_BYTES};
+use lspkit_server::jsonrpc::{MAX_FRAME_BYTES, MAX_HEADER_BYTES, read_message_within};
 use lspkit_server::{FramingError, JsonRpcError, Message, MessageWriter, RequestId};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tokio::io::BufReader;
 
 /// Decode a single framed message from `raw`; framing failures carry provenance.

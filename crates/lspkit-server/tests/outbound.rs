@@ -6,8 +6,8 @@ use lspkit_server::jsonrpc::read_message;
 use lspkit_server::{
     JsonRpcError, Message, MessageWriter, Outbound, OutboundError, OutboundResponse, RequestId,
 };
-use serde_json::{json, Value};
-use tokio::io::{duplex, BufReader, DuplexStream};
+use serde_json::{Value, json};
+use tokio::io::{BufReader, DuplexStream, duplex};
 
 /// A wire step that fails the session with its cause.
 type StepResult<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;

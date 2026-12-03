@@ -4,8 +4,8 @@
 //! the public `read_frame` / `write_frame` API without reaching into
 //! internals.
 
-use lspkit::sidecar::{read_frame, write_frame, TransportError, DEFAULT_MAX_FRAME};
-use tokio::io::{duplex, AsyncWriteExt};
+use lspkit::sidecar::{DEFAULT_MAX_FRAME, TransportError, read_frame, write_frame};
+use tokio::io::{AsyncWriteExt, duplex};
 
 /// Default-max constant matches the documented 16 MiB ceiling.
 #[test]

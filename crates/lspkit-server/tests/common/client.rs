@@ -7,12 +7,12 @@ use std::process::ExitStatus;
 
 use lspkit_server::jsonrpc::read_message;
 use lspkit_server::{FramingError, Message, MessageWriter, RequestId};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tokio::io::{AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout};
 use tokio::time::timeout;
 
-use super::{result_of, StepError, StepResult, READ_GUARD};
+use super::{READ_GUARD, StepError, StepResult, result_of};
 
 /// The next meaningful traffic for an in-flight streamed request.
 pub enum Streamed {

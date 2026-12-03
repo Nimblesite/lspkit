@@ -7,9 +7,9 @@
 use std::io;
 use std::path::PathBuf;
 
+use tracing_subscriber::EnvFilter;
 use tracing_subscriber::fmt;
 use tracing_subscriber::prelude::*;
-use tracing_subscriber::EnvFilter;
 
 /// Builder for a stdio-safe tracing subscriber.
 #[non_exhaustive]

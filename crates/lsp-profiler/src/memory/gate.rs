@@ -11,7 +11,7 @@
 use std::future::Future;
 use std::sync::Arc;
 
-use tokio::sync::{watch, OwnedRwLockReadGuard, RwLock};
+use tokio::sync::{OwnedRwLockReadGuard, RwLock, watch};
 
 use super::MemoryError;
 

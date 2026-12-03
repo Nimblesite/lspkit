@@ -1,7 +1,7 @@
 //! Rendered native disconnect sessions against real compiled programs.
 //! [LSP-PULL-TRANSPORT]: no test invokes the shared reader or a fake backend.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use common::{at, entry};
 

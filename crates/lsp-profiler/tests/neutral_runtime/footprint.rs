@@ -5,11 +5,11 @@
 use std::path::Path;
 use std::process::Command;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use lsp_profiler::wire::methods;
 
-use crate::support::{at, call, service, Child};
+use crate::support::{Child, at, call, service};
 
 /// Slack for pages the idle child touches between the two readings.
 const DRIFT_BYTES: i64 = 64 * 1024;

@@ -170,9 +170,9 @@ mod tests {
     fn a_diff_without_growth_resets_the_streak() {
         let mut tracker = LeakTracker::default();
         let site = [growth("src/app.py", 10, 1000)];
-        let _ = tracker.process_growths(&site);
-        let _ = tracker.process_growths(&site);
-        let _ = tracker.process_growths(&[growth("src/other.py", 1, 1000)]);
+        drop(tracker.process_growths(&site));
+        drop(tracker.process_growths(&site));
+        drop(tracker.process_growths(&[growth("src/other.py", 1, 1000)]));
         assert_eq!(confidences(&mut tracker, &site), vec![LeakConfidence::Low]);
     }
 
@@ -187,8 +187,8 @@ mod tests {
             traceback: vec![],
             ..growth("x", 1, 10)
         };
-        let _ = tracker.process_growths(std::slice::from_ref(&by_type));
-        let _ = tracker.process_growths(std::slice::from_ref(&by_type));
+        drop(tracker.process_growths(std::slice::from_ref(&by_type)));
+        drop(tracker.process_growths(std::slice::from_ref(&by_type)));
         let leaks = tracker.process_growths(std::slice::from_ref(&by_type));
         assert_eq!(
             leaks

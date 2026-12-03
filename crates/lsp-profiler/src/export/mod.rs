@@ -271,13 +271,13 @@ mod tests {
     #[test]
     fn validation_rejects_mismatched_weights_and_bad_indexes() {
         let mut data = sample_data();
-        let _ = data.thread_weights.insert(1, vec![0.01]);
+        drop(data.thread_weights.insert(1, vec![0.01]));
         assert!(validate_exportable(&data).is_err_and(|e| e.contains("2 samples but 1 weights")));
         let mut data = sample_data();
-        let _ = data.thread_weights.insert(1, vec![0.01, f64::NAN]);
+        drop(data.thread_weights.insert(1, vec![0.01, f64::NAN]));
         assert!(validate_exportable(&data).is_err_and(|e| e.contains("finite")));
         let mut data = sample_data();
-        let _ = data.thread_stacks.insert(1, vec![vec![0, 9], vec![0]]);
+        drop(data.thread_stacks.insert(1, vec![vec![0, 9], vec![0]]));
         assert!(
             validate_exportable(&data).is_err_and(|e| e.contains("frame index 9 out of bounds"))
         );

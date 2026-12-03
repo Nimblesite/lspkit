@@ -8,8 +8,8 @@
 //! stopped. The handle's completion signal lets `stop` wait for the second
 //! kind without blocking the first.
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use tokio::sync::{mpsc, oneshot};

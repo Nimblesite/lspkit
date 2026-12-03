@@ -1,6 +1,6 @@
 //! [MEM-LIFETIME]: isolate actual reference-server ownership without process-exit masking.
 
-use super::{handle_notification, register_handlers, Outbox, Server};
+use super::{Outbox, Server, handle_notification, register_handlers};
 use lspkit_server::Message;
 use serde_json::json;
 use std::sync::Arc;

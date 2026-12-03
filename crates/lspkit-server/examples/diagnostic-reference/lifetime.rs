@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use lspkit_server::workspace::{Workspace, WorkspaceFolder};
 use lspkit_server::{CancellationHandle, Dispatcher, HandlerResult, JsonRpcError, RequestId};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::{client, client_wire};
 

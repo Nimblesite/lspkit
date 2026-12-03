@@ -2,12 +2,12 @@
 
 use std::path::Path;
 
-use lsp_profiler::wire::{error_codes, methods};
 use lsp_profiler::ProfilerService;
-use serde_json::{json, Value};
+use lsp_profiler::wire::{error_codes, methods};
+use serde_json::{Value, json};
 
 use crate::runtime::{FREED, GROWTH, HOT_FILE, LEAKY, MARKER, STABLE};
-use crate::support::{at, call, refused, service, Child};
+use crate::support::{Child, at, call, refused, service};
 
 /// A memory step's outcome, from a completed step or a direct result.
 fn outcome(answer: &Value) -> &Value {
@@ -250,7 +250,7 @@ async fn a_courier_session_evaluates_scripts_and_ingests_what_they_print() {
         GROWTH + 1000,
         "{first}"
     );
-    let _ = script_for(&service, methods::MEMORY_DIFF, &session).await;
+    drop(script_for(&service, methods::MEMORY_DIFF, &session).await);
     let diff = ingest(&service, &session, &format!("compare:3{MARKER}")).await;
     assert_eq!(at(&diff, "/kind"), "Diff", "{diff}");
     assert_eq!(at(&diff, "/diff/net_growth"), 2 * GROWTH, "{diff}");

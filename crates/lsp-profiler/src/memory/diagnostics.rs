@@ -9,7 +9,7 @@
 
 use super::leaks::{label, rank};
 use super::{format_bytes, to_bytes};
-use crate::diagnostics::{codes, diagnostic, DiagnosticSet, DiagnosticStyle};
+use crate::diagnostics::{DiagnosticSet, DiagnosticStyle, codes, diagnostic};
 use crate::wire::{DiagnosticLevel, FileDiagnostics, HeapSnapshot, LeakConfidence, SuspectedLeak};
 
 /// Thresholds for allocation diagnostics.

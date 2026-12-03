@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use lspkit_server::{DispatchError, Dispatcher, HandlerResult, JsonRpcError, RequestId};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tokio::sync::Notify;
 
 /// The `Ok` payload of a handler result; tests `expect` on it by step name.

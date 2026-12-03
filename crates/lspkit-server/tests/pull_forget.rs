@@ -164,12 +164,15 @@ fn forget_returns_while_a_compiler_query_runs_and_the_next_pull_applies_it() {
         Arc::clone(&calls),
     );
     let store = PullStore::new(Arc::new(move |uri| {
-        let seen = counted.lock().map(|mut calls| {
-            let count = calls.entry(uri.to_owned()).or_default();
-            *count += 1;
-            *count
-        });
-        if uri == B && matches!(seen, Ok(1)) {
+        let seen = counted
+            .lock()
+            .map(|mut calls| {
+                let count = calls.entry(uri.to_owned()).or_default();
+                *count += 1;
+                *count
+            })
+            .ok();
+        if uri == B && matches!(seen, Some(1)) {
             let _started = in_flight.wait();
             let _released = resume.wait();
         }

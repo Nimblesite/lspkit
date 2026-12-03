@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use common::{FakeEngine, FakeError};
 use lspkit::EngineApi;
 use lspkit_server::mcp::{Adapter, AdapterError, ToolDescription, ToolHandler};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 struct EchoHandler;

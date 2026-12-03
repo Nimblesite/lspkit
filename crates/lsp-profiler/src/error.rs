@@ -2,7 +2,7 @@
 
 use crate::memory::MemoryError;
 use crate::sampler::SamplerError;
-use crate::wire::{error_codes, AttachErrorKind};
+use crate::wire::{AttachErrorKind, error_codes};
 
 /// Any failure of a profiler request.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]

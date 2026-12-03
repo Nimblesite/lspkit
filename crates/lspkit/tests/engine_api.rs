@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use futures_util::stream;
 use futures_util::StreamExt;
+use futures_util::stream;
 use lspkit::prelude::*;
 use tokio_util::sync::CancellationToken;
 
@@ -123,11 +123,10 @@ impl EngineApi for FakeEngine {
     }
 
     async fn shutdown(&self) -> Result<(), Self::Error> {
-        let mut guard = match self.state.lock() {
-            Ok(value) => value,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        guard.shut_down = true;
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .shut_down = true;
         Ok(())
     }
 }

@@ -6,8 +6,8 @@
 
 use std::process::ExitCode;
 
-use lspkit::sidecar::{TransportError, DEFAULT_MAX_FRAME};
-use serde_json::{json, Value};
+use lspkit::sidecar::{DEFAULT_MAX_FRAME, TransportError};
+use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, BufReader};
 
 /// Protocol serialization and canonical transport failures remain visible.

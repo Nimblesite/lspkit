@@ -22,10 +22,9 @@ pub fn decode_initialize(
         .get_mut("capabilities")
         .and_then(|capabilities| capabilities.get_mut("workspace"))
         .and_then(serde_json::Value::as_object_mut)
+        && let Some(diagnostics) = workspace.remove("diagnostics")
     {
-        if let Some(diagnostics) = workspace.remove("diagnostics") {
-            let _ = workspace.insert("diagnostic".to_owned(), diagnostics);
-        }
+        drop(workspace.insert("diagnostic".to_owned(), diagnostics));
     }
     serde_json::from_value(params)
 }

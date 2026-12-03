@@ -9,9 +9,9 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use num_traits::ToPrimitive;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use super::{artifact_path, sorted_threads, validate_exportable, write_artifact, ExportMeta};
+use super::{ExportMeta, artifact_path, sorted_threads, validate_exportable, write_artifact};
 use crate::aggregate::{FrameKey, ProfileData};
 
 /// One call-tree node (`id` = index + 1).

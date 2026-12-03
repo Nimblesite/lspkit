@@ -17,4 +17,4 @@ pub mod transport;
 
 pub use crate::sidecar::correlator::{CorrelationError, Correlator, PendingResponse, RequestId};
 pub use crate::sidecar::lifecycle::{LifecycleConfig, LifecycleError, Sidecar};
-pub use crate::sidecar::transport::{read_frame, write_frame, TransportError, DEFAULT_MAX_FRAME};
+pub use crate::sidecar::transport::{DEFAULT_MAX_FRAME, TransportError, read_frame, write_frame};

@@ -2,7 +2,7 @@
 //! encoding-aware measurement. [VFS-TEXT-OCCURRENCES] [VFS-TEXT-MEASURE]
 //! [VFS-TEXT-PREFIX]
 
-use lspkit::vfs::{char_width, measure, occurrences, prefix_to, Position, PositionEncoding, Range};
+use lspkit::vfs::{Position, PositionEncoding, Range, char_width, measure, occurrences, prefix_to};
 
 #[path = "vfs_text_common/mod.rs"]
 mod vfs_text_common;

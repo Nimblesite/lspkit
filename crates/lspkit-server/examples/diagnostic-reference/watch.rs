@@ -4,7 +4,7 @@ use crate::client::{self, ClientError};
 use crate::client_wire;
 use lspkit_server::live::watcher::{ChangeEvent, CoalescedWatcher};
 use lspkit_server::live::{FileWatcher, ScheduleConfig};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::PathBuf;
 
 /// A native OS path and optional batch count are normal CLI inputs.

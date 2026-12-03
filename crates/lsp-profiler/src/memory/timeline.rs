@@ -50,7 +50,7 @@ impl MemoryTimeline {
             snapshot_id: snapshot.snapshot_id.clone(),
         });
         let excess = self.points.len().saturating_sub(self.max_points);
-        let _ = self.points.drain(..excess);
+        drop(self.points.drain(..excess));
     }
 
     /// Points, oldest first.

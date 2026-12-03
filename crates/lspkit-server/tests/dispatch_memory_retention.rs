@@ -28,8 +28,11 @@ fn known_dispatcher() -> Dispatcher {
 
 /// Compare the public live-registry snapshot directly; no source or Debug parsing.
 fn assert_released(actual: &Dispatcher, empty: &Dispatcher) {
-    assert_eq!(format!("{actual:?}"), format!("{empty:?}"),
-        "terminal requests retained registry entries, each owning a {INPUT_BYTES}-byte input allocation");
+    assert_eq!(
+        format!("{actual:?}"),
+        format!("{empty:?}"),
+        "terminal requests retained registry entries, each owning a {INPUT_BYTES}-byte input allocation"
+    );
 }
 
 #[test]

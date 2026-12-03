@@ -3,13 +3,13 @@
 //! stops in-flight scans, request ids are reusable, `exit` cancels everything
 //! outstanding, and a terminal reply closes the partial stream.
 
-use super::common::held_source::{release_original, HeldSource};
+use super::common::held_source::{HeldSource, release_original};
 use super::common::{
-    assert_partial_document, bulk_workspace, clean_exit, error_of, identity, initialize_session,
-    result_of, uri_for, ReferenceClient, StepResult, SCAN_FILES,
+    ReferenceClient, SCAN_FILES, StepResult, assert_partial_document, bulk_workspace, clean_exit,
+    error_of, identity, initialize_session, result_of, uri_for,
 };
 use lspkit_server::{JsonRpcError, Message, RequestId};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use tempfile::TempDir;
 

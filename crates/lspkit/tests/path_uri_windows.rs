@@ -18,11 +18,7 @@ type Checked<T> = Result<T, String>;
 
 /// Fails with `what` unless `holds`.
 fn ensure(holds: bool, what: impl FnOnce() -> String) -> Checked<()> {
-    if holds {
-        Ok(())
-    } else {
-        Err(what())
-    }
+    if holds { Ok(()) } else { Err(what()) }
 }
 
 /// Fails with both values and `what` unless they are equal.

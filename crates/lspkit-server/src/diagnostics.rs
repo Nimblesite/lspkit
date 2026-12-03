@@ -7,8 +7,8 @@
 use std::sync::{Arc, Mutex, Weak};
 
 use async_trait::async_trait;
-use lspkit::vfs::DocumentUri;
 use lspkit::Generation;
+use lspkit::vfs::DocumentUri;
 
 /// The path → [`DocumentUri`] conversion, kept in `lspkit::path` with every
 /// other path operation ([PATH-CENTRAL]).
@@ -145,11 +145,8 @@ impl DiagnosticsBus {
 
     /// Publish a batch to every attached sink concurrently.
     pub async fn publish(&self, batch: DiagnosticsBatch) {
-        let snapshot: Vec<Arc<dyn DiagnosticsSink>> = self
-            .sinks
-            .lock()
-            .map(|guard| guard.clone())
-            .unwrap_or_default();
+        let snapshot: Vec<Arc<dyn DiagnosticsSink>> =
+            self.sinks.lock().map_or_default(|guard| guard.clone());
         for sink in snapshot {
             let sink_batch = batch.clone();
             sink.publish(sink_batch).await;

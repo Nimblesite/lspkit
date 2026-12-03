@@ -6,13 +6,13 @@
 
 use std::sync::Arc;
 
-use super::{pid_of, ProfilerService};
+use super::{ProfilerService, pid_of};
 use crate::error::ProfilerError;
 use crate::memory::{MemoryAction, MemoryError};
 use crate::runtime::{MemoryBackend, MemoryContext, Runtime, TypeQuery};
 use crate::wire::{
-    methods, MemoryIngestParams, MemoryResult, MemorySessionParams, MemoryStartParams,
-    MemoryStartResult, MemoryStep, MemoryTypeParams,
+    MemoryIngestParams, MemoryResult, MemorySessionParams, MemoryStartParams, MemoryStartResult,
+    MemoryStep, MemoryTypeParams, methods,
 };
 use tracing::warn;
 
@@ -197,7 +197,7 @@ async fn parameterless_step(
         other => {
             return Err(ProfilerError::InvalidParams(format!(
                 "unknown method {other}"
-            )))
+            )));
         }
     })
 }

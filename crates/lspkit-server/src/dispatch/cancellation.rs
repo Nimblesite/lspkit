@@ -98,7 +98,7 @@ impl CancellationHandle {
         match registry.read() {
             Ok(guard) => action(&guard),
             Err(error) => tracing::warn!(%error, "Request cancellation registry unavailable"),
-        };
+        }
     }
 
     /// Decode standard `$/cancelRequest` parameters without application-specific routing.

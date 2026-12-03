@@ -1,10 +1,10 @@
 //! Handler captures own session data, never the dispatcher that owns the handlers.
 
-use super::{document_query, initialize, work_report, Server};
+use super::{Server, document_query, initialize, work_report};
 use crate::analysis::{self, Sources};
 use crate::wire::Outbox;
-use lspkit_server::pull::PullStore;
 use lspkit_server::HandlerResult;
+use lspkit_server::pull::PullStore;
 use serde_json::Value;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -121,7 +121,7 @@ pub(super) fn close_document(server: &Server, params: Value) {
         poisoned.into_inner()
     });
     let uri = params.text_document.uri.as_str();
-    let _ = documents.remove(uri);
+    drop(documents.remove(uri));
     drop(documents);
     // [LSP-PULL-FORGET] Only the closed document's memo goes; open ones stay warm.
     if let Err(error) = server.pull.forget(uri) {

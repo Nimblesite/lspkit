@@ -7,11 +7,11 @@ use std::path::Path;
 
 use super::capabilities::assert_advertised;
 use super::common::{
-    assert_backend_failure, clean_exit, error_of, identity, initialize_session, reference_binary,
-    report_identity, result_of, uri_for, ReferenceClient, StepResult,
+    ReferenceClient, StepResult, assert_backend_failure, clean_exit, error_of, identity,
+    initialize_session, reference_binary, report_identity, result_of, uri_for,
 };
 use lspkit_server::Message;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tempfile::TempDir;
 
 /// Each actual scanned source emits one ordered partial before the terminal reply.

@@ -8,12 +8,12 @@ use std::path::{Path, PathBuf};
 use super::common::bulk_workspace;
 #[cfg(not(target_vendor = "apple"))]
 use super::common::{
-    clean_exit, error_of, identity, initialize_session, result_of, uri_for, ReferenceClient,
+    ReferenceClient, clean_exit, error_of, identity, initialize_session, result_of, uri_for,
 };
 #[cfg(not(target_vendor = "apple"))]
 use lspkit_server::{JsonRpcError, Message};
 #[cfg(not(target_vendor = "apple"))]
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 #[cfg(not(target_vendor = "apple"))]
 /// Omitting the source would fabricate a successful, incomplete workspace report.

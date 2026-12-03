@@ -101,8 +101,8 @@ fn open_ended() -> StartProfileParams {
 }
 
 #[tokio::test]
-async fn an_abandoned_open_ended_session_does_not_keep_a_dropped_service_alive(
-) -> Result<(), String> {
+async fn an_abandoned_open_ended_session_does_not_keep_a_dropped_service_alive()
+-> Result<(), String> {
     let events: Arc<dyn ProfilerEvents> = Arc::new(Discard);
     let config = ProfilerConfig {
         output_dir: std::env::temp_dir().join("lsp-profiler-lifetime"),

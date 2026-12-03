@@ -212,8 +212,8 @@ fn map_event(event: Event, alias: &RootAlias) -> Option<ChangeEvent> {
 // Native overflow/error and receiver loss need deterministic isolation from OS timing.
 #[cfg(test)]
 mod tests {
-    use super::{forward_events, observed_event, ChangeEvent, RootAlias};
-    use notify::{event::Flag, Event, EventKind};
+    use super::{ChangeEvent, RootAlias, forward_events, observed_event};
+    use notify::{Event, EventKind, event::Flag};
 
     #[test]
     fn lost_observation_rescans_and_a_closed_consumer_releases_forwarding() {

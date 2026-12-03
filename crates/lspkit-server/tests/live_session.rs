@@ -6,15 +6,15 @@
 #![deny(missing_docs)]
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use lspkit::{Cause, Generation};
 use lspkit_server::live::{
-    spawn_scheduler, Analyzer, AnalyzerError, AnalyzerResult, ChangeEvent, ScheduleConfig, Session,
-    Trigger,
+    Analyzer, AnalyzerError, AnalyzerResult, ChangeEvent, ScheduleConfig, Session, Trigger,
+    spawn_scheduler,
 };
 use tokio::sync::mpsc;
 use tokio::time;
@@ -105,7 +105,7 @@ async fn advance_bumps_generation_and_emits_event() {
 async fn clone_shares_state() {
     let a = Session::new();
     let b = a.clone();
-    let _ = a.advance(Cause::Rescan);
+    let _generation = a.advance(Cause::Rescan);
     assert_eq!(a.generation(), b.generation());
     assert_eq!(b.generation(), Generation::new(1));
 }
@@ -177,9 +177,9 @@ async fn analyzer_error_display_contains_message() {
 #[tokio::test]
 async fn subscribe_delivers_to_late_subscribers_after_advance() {
     let session = Session::new();
-    let _ = session.advance(Cause::Rescan);
+    let _generation = session.advance(Cause::Rescan);
     let mut late = session.subscribe();
-    let _ = session.advance(Cause::Rescan);
+    let _generation = session.advance(Cause::Rescan);
     let evt = late.recv().await.expect("evt");
     assert_eq!(evt.generation, Generation::new(2));
 }

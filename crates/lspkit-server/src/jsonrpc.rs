@@ -302,6 +302,7 @@ impl<W: AsyncWrite + Unpin + Send> MessageWriter<W> {
         guard.write_all(header.as_bytes()).await?;
         guard.write_all(&body).await?;
         guard.flush().await?;
+        drop(guard);
         Ok(())
     }
 }

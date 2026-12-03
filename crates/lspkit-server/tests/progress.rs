@@ -40,7 +40,7 @@ async fn report_forwards_with_token_and_done_false() {
     sink.report("step 1", Some(25)).await;
     sink.report("step 2", None).await;
 
-    let updates = recorder.updates.lock().expect("lock");
+    let updates = std::mem::take(&mut *recorder.updates.lock().expect("lock"));
     assert_eq!(updates.len(), 2);
     let first = updates.first().expect("first update recorded");
     assert_eq!(first.token, "tok-1");
@@ -60,7 +60,7 @@ async fn finish_sets_percentage_100_and_done_true() {
     let sink = ProgressSink::new(reporter(Arc::clone(&recorder)), "tok-2");
     sink.finish("complete").await;
 
-    let updates = recorder.updates.lock().expect("lock");
+    let updates = std::mem::take(&mut *recorder.updates.lock().expect("lock"));
     assert_eq!(updates.len(), 1);
     let final_update = updates.first().expect("final update recorded");
     assert_eq!(final_update.token, "tok-2");

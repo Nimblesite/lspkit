@@ -121,7 +121,7 @@ async fn produce(sink: SamplerSink, done: oneshot::Sender<()>, limit: Option<Dur
             break;
         }
     }
-    let _ = done.send(());
+    let _requester_gone = done.send(()).is_err();
 }
 
 /// Samples a claimed process with synthetic stacks.
@@ -269,11 +269,20 @@ struct DirectHeap {
 impl DirectHeap {
     /// The next snapshot of `context`'s session.
     fn next(&self, context: &MemoryContext) -> HeapSnapshot {
-        let mut steps = self.steps.lock().unwrap_or_else(PoisonError::into_inner);
-        let step = steps.entry(context.session_id.clone()).or_insert(0);
-        *step += 1;
-        heap(*step)
+        heap(advance(
+            self.steps
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entry(context.session_id.clone())
+                .or_insert(0),
+        ))
     }
+}
+
+/// Count one more step and return the new count.
+const fn advance(step: &mut i64) -> i64 {
+    *step += 1;
+    *step
 }
 
 /// A direct answer.

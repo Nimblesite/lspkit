@@ -49,6 +49,20 @@ struct Trees {
     order: VecDeque<Key>,
 }
 
+impl Trees {
+    /// Store `tree` as the newest entry and evict past [`MAX_TREES`]. Racing
+    /// parsers may replace an equivalent tree; either tree remains valid.
+    fn insert(&mut self, key: Key, tree: Arc<Tree>) {
+        let _replaced = self.entries.insert(key.clone(), tree);
+        self.order.retain(|queued| queued != &key);
+        self.order.push_back(key);
+        let excess = self.order.len().saturating_sub(MAX_TREES);
+        for oldest in self.order.drain(..excess) {
+            let _evicted = self.entries.remove(&oldest);
+        }
+    }
+}
+
 /// Concurrent parse cache.
 #[derive(Default, Clone)]
 pub struct ParseCache {
@@ -90,17 +104,7 @@ impl ParseCache {
             return Err(ParserError::NoTree(key.0));
         };
         let arc = Arc::new(tree);
-        let mut trees = self.locked();
-        let Trees { entries, order } = &mut *trees;
-        // Racing parsers may replace an equivalent tree; either tree remains
-        // valid, and the key moves to the newest end of the order.
-        let _replaced = entries.insert(key.clone(), Arc::clone(&arc));
-        order.retain(|queued| queued != &key);
-        order.push_back(key);
-        let excess = order.len().saturating_sub(MAX_TREES);
-        for oldest in order.drain(..excess) {
-            let _evicted = entries.remove(&oldest);
-        }
+        self.locked().insert(key, Arc::clone(&arc));
         Ok(arc)
     }
 

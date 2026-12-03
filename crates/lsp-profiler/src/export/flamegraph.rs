@@ -4,7 +4,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use super::{artifact_path, frame_label, validate_exportable, write_artifact, ExportMeta};
+use super::{ExportMeta, artifact_path, frame_label, validate_exportable, write_artifact};
 use crate::aggregate::ProfileData;
 
 /// Render `data` as a self-contained interactive SVG.
@@ -86,9 +86,10 @@ mod tests {
     #[test]
     fn collapsed_stacks_aggregate_identical_stacks() {
         let mut data = sample_data();
-        let _ = data
-            .thread_stacks
-            .insert(1, vec![vec![0, 1], vec![0, 1], vec![0]]);
+        drop(
+            data.thread_stacks
+                .insert(1, vec![vec![0, 1], vec![0, 1], vec![0]]),
+        );
         assert_eq!(
             collapsed_stacks(&data),
             "<module> (main.py:1) 1\n<module> (main.py:1);process (pipeline.py:42) 2"

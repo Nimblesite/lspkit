@@ -15,8 +15,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use sysinfo::{
-    get_current_pid, Pid, Process, ProcessRefreshKind, ProcessesToUpdate, System, Uid, UpdateKind,
-    Users,
+    Pid, Process, ProcessRefreshKind, ProcessesToUpdate, System, Uid, UpdateKind, Users,
+    get_current_pid,
 };
 use tracing::info;
 

@@ -1,6 +1,6 @@
 //! Hover reply helpers. [LSP-HOVER-MARKDOWN]
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// Build a `textDocument/hover` result carrying markdown contents.
 ///

@@ -8,8 +8,8 @@
 
 use std::path::{Path, PathBuf};
 
-use lspkit_server::{path_to_uri, JsonRpcError, Message};
-use serde_json::{json, Value};
+use lspkit_server::{JsonRpcError, Message, path_to_uri};
+use serde_json::{Value, json};
 use tempfile::TempDir;
 
 pub mod client;

@@ -3,8 +3,8 @@
 //! Codec and envelope classification belong to the caller. This layer only
 //! separates response flow from unsolicited backend events.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::sync::mpsc;
@@ -112,7 +112,8 @@ impl<E> Channels<E> {
             }
             Ok(Some(envelope)) => self.responses.send(Ok(envelope)).is_ok(),
             Err(error) => {
-                let _ = self.responses.send(Err(error));
+                // A closed receiver already stopped listening; the loop ends either way.
+                let _closed = self.responses.send(Err(error)).is_err();
                 false
             }
             Ok(None) => false,

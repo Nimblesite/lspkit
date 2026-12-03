@@ -2,12 +2,12 @@
 
 use std::path::Path;
 
-use lsp_profiler::wire::{error_codes, methods};
 use lsp_profiler::ProfilerService;
-use serde_json::{json, Value};
+use lsp_profiler::wire::{error_codes, methods};
+use serde_json::{Value, json};
 
 use crate::runtime::{HOT, HOT_FILE, HOT_LINE, SCAFFOLD, VERSION};
-use crate::support::{at, call, refused, service, Child, GUARD};
+use crate::support::{Child, GUARD, at, call, refused, service};
 
 /// Snapshot `session` until it has samples, bounded by [`GUARD`].
 async fn sampled(service: &ProfilerService, session: &str) -> Value {
@@ -35,12 +35,11 @@ async fn sampled(service: &ProfilerService, session: &str) -> Value {
 fn hot_names(report: &Value) -> Vec<String> {
     at(report, "/hot_functions")
         .as_array()
-        .map(|all| {
+        .map_or_default(|all| {
             all.iter()
                 .filter_map(|f| at(f, "/name").as_str().map(str::to_owned))
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 #[tokio::test(flavor = "multi_thread")]

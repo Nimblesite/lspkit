@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use lspkit_server::live::{
-    spawn_scheduler, ChangeEvent, ScheduleConfig, Trigger, MAX_PENDING_EVENTS,
+    ChangeEvent, MAX_PENDING_EVENTS, ScheduleConfig, Trigger, spawn_scheduler,
 };
 use tokio::sync::mpsc;
 use tokio::time;
@@ -166,7 +166,7 @@ async fn dropping_trigger_receiver_terminates_task_gracefully() {
     time::advance(QUIET + Duration::from_millis(20)).await;
     settle().await;
     // Sending more should not panic the task (channel send may or may not succeed).
-    let _ = tx.send(ChangeEvent::Removed(vec![PathBuf::from("b")]));
+    drop(tx.send(ChangeEvent::Removed(vec![PathBuf::from("b")])));
     settle().await;
 }
 

@@ -50,12 +50,16 @@ fn parse_different_language_names_creates_separate_entries() {
     let cache = ParseCache::new();
     let language = rust_language();
 
-    let _ = cache
-        .parse("rust", &language, RUST_SRC)
-        .expect("rust parse");
-    let _ = cache
-        .parse("rust-other", &language, RUST_SRC)
-        .expect("aliased parse");
+    drop(
+        cache
+            .parse("rust", &language, RUST_SRC)
+            .expect("rust parse"),
+    );
+    drop(
+        cache
+            .parse("rust-other", &language, RUST_SRC)
+            .expect("aliased parse"),
+    );
 
     assert_eq!(cache.len(), 2);
 }
@@ -65,9 +69,11 @@ fn clear_drops_all_entries() {
     let cache = ParseCache::new();
     let language = rust_language();
 
-    let _ = cache
-        .parse("rust", &language, RUST_SRC)
-        .expect("seed parse");
+    drop(
+        cache
+            .parse("rust", &language, RUST_SRC)
+            .expect("seed parse"),
+    );
     assert_eq!(cache.len(), 1);
 
     cache.clear();
@@ -90,9 +96,11 @@ fn cache_clone_shares_storage() {
     let language = rust_language();
     let clone = cache.clone();
 
-    let _ = cache
-        .parse("rust", &language, RUST_SRC)
-        .expect("primary parse");
+    drop(
+        cache
+            .parse("rust", &language, RUST_SRC)
+            .expect("primary parse"),
+    );
 
     assert_eq!(clone.len(), 1, "Clone must share underlying storage");
     clone.clear();
@@ -103,9 +111,11 @@ fn cache_clone_shares_storage() {
 fn debug_includes_entry_count() {
     let cache = ParseCache::new();
     let language = rust_language();
-    let _ = cache
-        .parse("rust", &language, RUST_SRC)
-        .expect("seed parse");
+    drop(
+        cache
+            .parse("rust", &language, RUST_SRC)
+            .expect("seed parse"),
+    );
 
     let rendered = format!("{cache:?}");
     assert!(rendered.contains("ParseCache"));

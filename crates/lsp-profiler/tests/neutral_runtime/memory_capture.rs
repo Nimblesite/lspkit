@@ -17,6 +17,9 @@ use tokio::sync::{Mutex, mpsc};
 use crate::runtime::{HideScaffold, classified, direct, heap};
 use crate::support::{Child, Recorder, at};
 
+/// Virtual time a queued start waits; elapses only once every task is idle.
+const IDLE: std::time::Duration = std::time::Duration::from_secs(3600);
+
 /// Room for every signal one test sends.
 const SIGNALS: usize = 8;
 
@@ -31,6 +34,8 @@ struct GatedHeap {
     entered: mpsc::Sender<()>,
     /// One message per capture the test lets finish.
     release: Mutex<mpsc::Receiver<()>>,
+    /// Whether starting a session captures a baseline, as a direct runtime may.
+    capture_on_start: bool,
 }
 
 impl GatedHeap {
@@ -61,6 +66,9 @@ impl MemoryBackend for GatedHeap {
         }
     }
     async fn start(&self, _context: &MemoryContext) -> Result<MemoryAction, MemoryError> {
+        if self.capture_on_start {
+            return self.capture().await;
+        }
         Ok(direct(MemoryPayload::Snapshot(heap(1))))
     }
     async fn snapshot(&self, _context: &MemoryContext) -> Result<MemoryAction, MemoryError> {
@@ -138,6 +146,7 @@ impl Runtime for GatedMemoryRuntime {
 /// The runtime, the service over it, the start signal and the release.
 fn gated(
     claimed: u32,
+    capture_on_start: bool,
 ) -> (
     Arc<GatedMemoryRuntime>,
     ProfilerService,
@@ -153,6 +162,7 @@ fn gated(
             most: AtomicUsize::new(0),
             entered,
             release: Mutex::new(released),
+            capture_on_start,
         },
     });
     let events: Arc<dyn ProfilerEvents> = Arc::new(Recorder::default());
@@ -202,7 +212,7 @@ async fn settle() {
 #[tokio::test]
 async fn two_captures_of_one_process_queue_and_each_answers() {
     let child = Child::spawn().expect("spawn an idle child");
-    let (runtime, service, mut started, release) = gated(child.pid());
+    let (runtime, service, mut started, release) = gated(child.pid(), false);
     let first = session(&service, child.pid()).await;
     let second = session(&service, child.pid()).await;
     assert!(
@@ -251,4 +261,69 @@ async fn two_captures_of_one_process_queue_and_each_answers() {
     release.send(()).await.expect("release the third capture");
     assert!(!at(&third.await.expect("third task"), "/kind").is_null());
     assert_eq!(runtime.heap.most.load(Ordering::SeqCst), 1);
+}
+
+/// Start a memory session on `pid` from its own task.
+fn start(service: &ProfilerService, pid: u32) -> tokio::task::JoinHandle<Value> {
+    let service = service.clone();
+    tokio::spawn(async move {
+        let answer = service
+            .handle(
+                methods::MEMORY_START,
+                json!({ "pid": pid, "runtime": "gated-memory" }),
+            )
+            .await;
+        assert!(answer.is_ok(), "start failed: {answer:?}");
+        answer.unwrap_or_default()
+    })
+}
+
+// The paused clock only advances once every task is idle, blocking work
+// included, so the wait below ends only if the start is stuck behind the lock.
+#[tokio::test(start_paused = true)]
+async fn a_start_that_captures_queues_behind_a_capture_of_the_same_process() {
+    let child = Child::spawn().expect("spawn an idle child");
+    let (runtime, service, mut started, release) = gated(child.pid(), true);
+    let first = start(&service, child.pid());
+    started.recv().await.expect("the first start captures");
+    release.send(()).await.expect("release the first start");
+    let first = first.await.expect("first start task");
+    let session = at(&first, "/memory_session_id")
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    assert!(!session.is_empty(), "first session: {first}");
+
+    // A snapshot holds the process; a second session's start must wait for it.
+    let snapshot = step(&service, methods::MEMORY_SNAPSHOT, session);
+    started.recv().await.expect("the snapshot starts");
+    let second = start(&service, child.pid());
+    let entered = tokio::time::timeout(IDLE, started.recv()).await;
+    assert!(
+        entered.is_err(),
+        "a start's capture must queue behind the snapshot"
+    );
+    assert_eq!(runtime.heap.in_flight.load(Ordering::SeqCst), 1);
+
+    release.send(()).await.expect("release the snapshot");
+    started
+        .recv()
+        .await
+        .expect("the queued start captures once the snapshot ends");
+    release.send(()).await.expect("release the second start");
+    let snapshot = snapshot.await.expect("snapshot task");
+    let second = second.await.expect("second start task");
+    assert!(
+        !at(&snapshot, "/kind").is_null(),
+        "snapshot answers: {snapshot}"
+    );
+    assert!(
+        !at(&second, "/memory_session_id").is_null(),
+        "second start answers: {second}"
+    );
+    assert_eq!(
+        runtime.heap.most.load(Ordering::SeqCst),
+        1,
+        "never two captures at once"
+    );
 }

@@ -67,6 +67,8 @@ impl ProfilerService {
         backend: &dyn MemoryBackend,
         context: &MemoryContext,
     ) -> Result<MemoryStep, ProfilerError> {
+        // A start may capture a baseline: one capture per process ([PROF-MEMORY-ONE-CAPTURE]).
+        let _turn = self.inner.memory.capture(context.pid).await;
         let action = backend.start(context).await?;
         self.to_step(&context.session_id, action).await
     }

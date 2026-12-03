@@ -22,6 +22,7 @@ pub mod memory;
 pub mod ndjson;
 pub mod presets;
 pub mod process;
+pub mod process_list;
 pub mod report;
 pub mod runtime;
 pub mod sampler;

@@ -46,7 +46,7 @@ const TICK: Duration = Duration::from_millis(5);
 const FINISH: Duration = Duration::from_secs(5);
 
 /// The classification of every claimed process.
-fn classified(index: usize) -> (usize, Classification) {
+pub fn classified(index: usize) -> (usize, Classification) {
     let classification = Classification {
         runtime_version: Some(VERSION.to_owned()),
         executable: Some("busy".to_owned()),
@@ -70,7 +70,7 @@ fn claim(claimed: &[u32], candidates: &[ProcessCandidate]) -> Vec<(usize, Classi
 
 /// Hides [`SCAFFOLD`].
 #[derive(Debug)]
-struct HideScaffold;
+pub struct HideScaffold;
 
 impl FrameFilter for HideScaffold {
     fn is_scaffolding(&self, frame: &StackFrame) -> bool {

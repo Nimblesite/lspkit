@@ -18,7 +18,7 @@ use sysinfo::{
     Pid, Process, ProcessRefreshKind, ProcessesToUpdate, System, Uid, UpdateKind, Users,
     get_current_pid,
 };
-use tracing::info;
+use tracing::{debug, info};
 
 use crate::runtime::{Classification, ProcessCandidate, Runtime};
 use crate::wire::ProcessInfo;
@@ -170,7 +170,7 @@ pub fn enumerate(runtimes: &[Arc<dyn Runtime>], roots: &[PathBuf]) -> Vec<Recogn
             .cmp(&a.info.attachable)
             .then_with(|| b.info.cpu_percent.total_cmp(&a.info.cpu_percent))
     });
-    info!(count = processes.len(), "enumerated profilable processes");
+    debug!(count = processes.len(), "enumerated profilable processes");
     processes
 }
 

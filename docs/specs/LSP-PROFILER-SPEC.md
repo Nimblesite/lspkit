@@ -230,6 +230,10 @@ The `processes` command reads the OS process table once (`sysinfo`), with no ele
 
 Attachable processes sort by CPU, and non-attachable ones sort last.
 
+### [PROF-PROCESSES-SINGLE-FLIGHT] One enumeration per burst
+
+Reading the process table takes most of a second. A `processes` request that arrives while an enumeration with the same `workspace_roots` is in flight joins it and gets the same list; it never takes a list that finished before it arrived. The service keeps one list at most, replaced by each enumeration. The enumeration logs its count at debug level. The UI library sends one request at a time per store: a poll tick, the refresh command or the explorer that finds a fetch in flight joins it.
+
 ### [PROF-PROCESSES-SCOPE] Scope
 
 Every process a runtime recognises is returned. Workspace membership and debugger plumbing are display attributes, not filters. Logs record counts only, never argv or user names.

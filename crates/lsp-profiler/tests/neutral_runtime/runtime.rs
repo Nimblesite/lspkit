@@ -160,7 +160,7 @@ impl CpuBackend for ScriptedCpu {
 }
 
 /// A snapshot after `step` snapshots: [`LEAKY`] grows, [`STABLE`] does not.
-fn heap(step: i64) -> HeapSnapshot {
+pub fn heap(step: i64) -> HeapSnapshot {
     let leaky = site(LEAKY, GROWTH * step, 10 * step, Some(7));
     let stable = site(STABLE, 1000, 5, None);
     let current = leaky.size_bytes + stable.size_bytes;
@@ -286,7 +286,7 @@ const fn advance(step: &mut i64) -> i64 {
 }
 
 /// A direct answer.
-const fn direct(payload: MemoryPayload) -> MemoryAction {
+pub const fn direct(payload: MemoryPayload) -> MemoryAction {
     MemoryAction::Payload(payload)
 }
 

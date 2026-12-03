@@ -97,6 +97,7 @@ impl ProfilerService {
         let (context, runtime, pass) = self.inner.memory.enter(&request.memory_session_id).await?;
         let backend = memory_backend(runtime.as_ref())?;
         pass.run(async {
+            let _turn = self.inner.memory.capture(context.pid).await;
             let action = parameterless_step(backend, method, &context).await?;
             self.to_step(&context.session_id, action).await
         })
@@ -128,6 +129,7 @@ impl ProfilerService {
         let backend = memory_backend(runtime.as_ref())?;
         let query = type_query(request);
         pass.run(async {
+            let _turn = self.inner.memory.capture(context.pid).await;
             let action = if method == methods::MEMORY_REFERENCES {
                 backend.references(&context, &query).await?
             } else {

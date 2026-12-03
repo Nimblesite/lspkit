@@ -5,6 +5,7 @@
 //! [`MemoryPayload`] into a scored [`MemoryResult`], whichever way the
 //! runtime acquired it.
 
+use super::capture::{Capture, Captures};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -74,6 +75,8 @@ pub struct MemorySessionManager {
     next_seq: AtomicU64,
     /// Shared scoring, diagnostic, and artifact-output configuration.
     settings: MemorySettings,
+    /// One heap capture at a time per process ([PROF-MEMORY-ONE-CAPTURE]).
+    captures: Captures,
 }
 
 impl std::fmt::Debug for MemorySessionManager {
@@ -91,7 +94,13 @@ impl MemorySessionManager {
             sessions: Mutex::new(HashMap::new()),
             next_seq: AtomicU64::new(0),
             settings,
+            captures: Captures::default(),
         }
+    }
+
+    /// Wait for `pid`'s turn: one memory step at a time per process.
+    pub(crate) async fn capture(&self, pid: u32) -> Capture {
+        self.captures.capture(pid).await
     }
 
     /// Open a session for `pid` on `runtime`; returns its context.

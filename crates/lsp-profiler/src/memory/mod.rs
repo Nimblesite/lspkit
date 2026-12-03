@@ -8,6 +8,7 @@
 //! comparison, leak-confidence scoring, the timeline, `.heapprofile` export
 //! and diagnostics.
 
+mod capture;
 pub mod compare;
 pub mod diagnostics;
 mod gate;

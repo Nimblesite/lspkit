@@ -455,6 +455,10 @@ A session leaves the manager through `memory.stop`, through eviction once more t
 
 The `snapshot`, `diff`, `references`, `objectsByType`, `gcCollect` and `stop` commands each return a `MemoryStep`.
 
+### [PROF-MEMORY-ONE-CAPTURE] One capture per process
+
+A heap capture reads the whole managed heap and can need gigabytes. At most one memory step runs per target process at a time: a second `snapshot`, `diff`, `gcCollect`, `references` or `objects` step on that process, from the same session or another, waits until the first answers. A queued step is still ended by a stop ([PROF-MEMORY-STOP]). The per-process lock is removed when no step holds or awaits it, including when a queued step is cancelled.
+
 ### [PROF-MEMORY-STOP] Stop
 
 A step can wait on its target indefinitely: a direct runtime reads the live heap, which a frozen, paused or dying program never yields. `stop` never waits on that. It first ends every step in flight on the session, the way cancellation does ([PROF-HOST-CANCEL]): the step's future is dropped, which terminates every tool it started and leaves the target running. Each such step answers `OTHER`, "memory session `<id>` stopped before the step finished". `stop` answers only once every one of them has answered, then the runtime releases the session (deleting any graphs it keeps) and the session closes. A step that arrives while the session is stopping is refused the same way; one that arrives after is an unknown session. Stopping one session never touches another's steps.

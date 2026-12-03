@@ -10,5 +10,7 @@
 mod cpu;
 mod footprint;
 mod memory;
+mod memory_capture;
+mod process_list;
 mod runtime;
 mod support;

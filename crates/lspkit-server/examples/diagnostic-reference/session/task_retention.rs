@@ -3,9 +3,9 @@
 
 use std::sync::Arc;
 
-use super::{handle_notification, schedule, Outbox, Server, Tasks};
+use super::{Outbox, Server, Tasks, handle_notification, schedule};
 use lspkit_server::{HandlerResult, Message, RequestId};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// A request whose handler never answers.
 const STUCK: &str = "reference/stuck";

@@ -52,10 +52,11 @@ pub async fn receive<T: Exchange>(
     exchange: &mut T,
     cancellation: Option<&CancellationToken>,
 ) -> Result<Reply<T::Response>, String> {
-    if let Ok(response) = until_cancelled(exchange.receive(), cancellation).await {
-        response.map(Reply::Complete)
-    } else {
-        exchange.cancel().await?;
-        exchange.receive().await.map(Reply::Cancelled)
+    match until_cancelled(exchange.receive(), cancellation).await {
+        Ok(response) => response.map(Reply::Complete),
+        Err(_cancelled) => {
+            exchange.cancel().await?;
+            exchange.receive().await.map(Reply::Cancelled)
+        }
     }
 }

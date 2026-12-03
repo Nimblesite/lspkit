@@ -2,7 +2,7 @@
 //! Single-test binary: the instrumented allocator sees no sibling tests.
 
 use lspkit_server::{JsonRpcError, Message, Outbound, OutboundError, RequestId};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 #[path = "../../../test-support/state.rs"]
 mod state;
@@ -22,11 +22,7 @@ type Mismatch = Box<dyn std::error::Error + Send + Sync>;
 
 /// Fail the lifetime with `what` unless `held`.
 fn ensure(held: bool, what: &str) -> Result<(), Mismatch> {
-    if held {
-        Ok(())
-    } else {
-        Err(what.into())
-    }
+    if held { Ok(()) } else { Err(what.into()) }
 }
 
 /// The id the server put on `sent`.

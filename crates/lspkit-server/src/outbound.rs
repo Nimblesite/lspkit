@@ -125,7 +125,7 @@ fn correlated(id: &RequestId) -> Option<u64> {
 // Reaching 2^63 real registrations is infeasible, so the boundary is isolated here.
 #[cfg(test)]
 mod tests {
-    use super::{correlated, wire_id, OutboundError, RequestId};
+    use super::{OutboundError, RequestId, correlated, wire_id};
 
     #[test]
     fn ids_past_the_largest_json_rpc_number_fail_instead_of_colliding() {

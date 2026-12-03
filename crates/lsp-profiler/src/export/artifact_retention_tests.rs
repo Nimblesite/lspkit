@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use super::{artifact_path, write_artifact, MAX_ARTIFACTS_PER_KIND};
+use super::{MAX_ARTIFACTS_PER_KIND, artifact_path, write_artifact};
 
 /// Artifacts written: well past the bound.
 const WRITTEN: usize = MAX_ARTIFACTS_PER_KIND + 16;

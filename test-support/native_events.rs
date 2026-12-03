@@ -62,10 +62,12 @@ impl NativeEvents {
             .expect("native watcher exits")
             .expect("native process status");
         assert!(status.success(), "native watcher failed: {status:?}");
-        assert!(timeout(GUARD, self.lines.next_line())
-            .await
-            .expect("watcher EOF")
-            .expect("read watcher EOF")
-            .is_none());
+        assert!(
+            timeout(GUARD, self.lines.next_line())
+                .await
+                .expect("watcher EOF")
+                .expect("read watcher EOF")
+                .is_none()
+        );
     }
 }

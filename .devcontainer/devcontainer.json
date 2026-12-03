@@ -1,7 +1,13 @@
 {
   "_agent_pmo": "74cf183",
   "name": "lspkit (Rust)",
-  "image": "mcr.microsoft.com/devcontainers/rust:1-bookworm",
+  "image": "mcr.microsoft.com/devcontainers/base:bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/rust:1": {
+      "version": "1.100.1",
+      "profile": "minimal"
+    }
+  },
   "remoteUser": "vscode",
   "mounts": [
     "source=${localEnv:HOME}${localEnv:USERPROFILE}/.cargo,target=/home/vscode/.cargo,type=bind,consistency=cached"

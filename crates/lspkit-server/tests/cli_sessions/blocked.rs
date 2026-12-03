@@ -1,13 +1,13 @@
 //! Actual blocked source I/O tests responsiveness and snapshot truth.
 //! [LSP-PULL-SALSA] [LSP-PULL-CONCURRENCY] [LSP-PULL-CANCELLATION]
 
-use super::common::held_source::{release_original, source_session, HeldSource};
+use super::common::held_source::{HeldSource, release_original, source_session};
 use super::common::{
-    assert_partial_document, clean_exit, error_of, identity, partial_generation, report_identity,
-    result_of, ReferenceClient, StepResult,
+    ReferenceClient, StepResult, assert_partial_document, clean_exit, error_of, identity,
+    partial_generation, report_identity, result_of,
 };
 use lspkit_server::{JsonRpcError, Message};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// A primed good-source pull answers a clean full report with an identity.
 fn assert_primed(response: &Message) {

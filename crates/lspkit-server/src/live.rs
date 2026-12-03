@@ -10,7 +10,7 @@ pub mod session;
 pub mod watcher;
 
 pub use crate::live::scheduler::{
-    spawn as spawn_scheduler, ScheduleConfig, Trigger, MAX_PENDING_EVENTS,
+    MAX_PENDING_EVENTS, ScheduleConfig, Trigger, spawn as spawn_scheduler,
 };
 pub use crate::live::session::{Analyzer, AnalyzerError, AnalyzerResult, Session};
 pub use crate::live::watcher::{ChangeEvent, FileWatcher, WatcherError};

@@ -11,7 +11,7 @@ use std::time::{Duration, Instant, SystemTime};
 use tokio::sync::Mutex;
 use tracing::{debug, info};
 
-use crate::aggregate::{saturating_i64, HotspotConfig, ProfileData};
+use crate::aggregate::{HotspotConfig, ProfileData, saturating_i64};
 use crate::clock::rfc3339_now;
 use crate::error::ProfilerError;
 use crate::runtime::Runtime;
@@ -253,11 +253,7 @@ impl CpuSessionManager {
             stop: session.sampler.stop_control(),
             state: Mutex::new(Some(session)),
         });
-        let mut sessions = self.sessions.lock().await;
-        refuse_recorded(&sessions, entry.pid)?;
-        let _ = sessions.insert(session_id, entry);
-        evict_ended(&mut sessions);
-        Ok(())
+        register(&mut *self.sessions.lock().await, session_id, entry)
     }
 
     /// Stop a session, wait for its producer's last batch, and return the recording.
@@ -274,7 +270,7 @@ impl CpuSessionManager {
             .await
             .take()
             .ok_or_else(|| ProfilerError::SessionNotFound(session_id.to_owned()))?;
-        let _ = self.sessions.lock().await.remove(session_id);
+        drop(self.sessions.lock().await.remove(session_id));
         session.finish().await;
         info!(
             session_id,
@@ -292,13 +288,9 @@ impl CpuSessionManager {
     pub async fn snapshot(&self, session_id: &str) -> Result<RecordedProfile, ProfilerError> {
         let entry = self.entry(session_id).await?;
         let mut state = entry.state.lock().await;
-        let session = state
-            .as_mut()
-            .ok_or_else(|| ProfilerError::SessionNotFound(session_id.to_owned()))?;
-        let (sampler, collect) = session.collector();
-        sampler.snapshot(collect).await?;
-        session.drain();
-        Ok(session.recorded())
+        let recorded = snapshot_of(state.as_mut(), session_id).await;
+        drop(state);
+        recorded
     }
 
     /// Clone under the registry lock, then await only this recording's lock.
@@ -319,9 +311,13 @@ impl CpuSessionManager {
         hotspots: &HotspotConfig,
     ) -> Option<ProfileProgress> {
         let entry = self.entry(session_id).await.ok()?;
-        let mut state = entry.state.lock().await;
-        let session = state.as_mut().filter(|session| !session.ended())?;
-        Some(session.progress(hotspots))
+        entry
+            .state
+            .lock()
+            .await
+            .as_mut()
+            .filter(|session| !session.ended())
+            .map(|session| session.progress(hotspots))
     }
 
     /// Every active session; one past its duration has ended and is not listed.
@@ -360,6 +356,30 @@ impl CpuSessionManager {
             entry.stop.request();
         }
     }
+}
+
+/// Drain a live session's producer into its recording, then report it.
+async fn snapshot_of(
+    session: Option<&mut CpuSession>,
+    session_id: &str,
+) -> Result<RecordedProfile, ProfilerError> {
+    let session = session.ok_or_else(|| ProfilerError::SessionNotFound(session_id.to_owned()))?;
+    let (sampler, collect) = session.collector();
+    sampler.snapshot(collect).await?;
+    session.drain();
+    Ok(session.recorded())
+}
+
+/// Register `entry` unless its process is already recorded, then evict ended sessions.
+fn register(
+    sessions: &mut HashMap<String, Arc<SessionEntry>>,
+    session_id: String,
+    entry: Arc<SessionEntry>,
+) -> Result<(), ProfilerError> {
+    refuse_recorded(sessions, entry.pid)?;
+    drop(sessions.insert(session_id, entry));
+    evict_ended(sessions);
+    Ok(())
 }
 
 /// Drop the oldest ended recordings beyond [`MAX_ENDED_SESSIONS`], so a

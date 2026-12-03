@@ -54,14 +54,13 @@ fn ingest_single_trace_counts_correctly() {
         .thread_stacks
         .get(&1)
         .and_then(|stacks| stacks.first())
-        .map(|stack| {
+        .map_or_default(|stack| {
             stack
                 .iter()
                 .filter_map(|i| data.frames.get(*i))
                 .map(|f| f.name.as_str())
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     assert_eq!(root_first, vec!["main", "caller_fn", "leaf_fn"]);
 }
 
@@ -256,10 +255,11 @@ fn threads_sharing_a_function_in_one_tick_count_it_once() {
         function_threshold_pct: 0.0,
         ..HotspotConfig::default()
     };
-    assert!(data
-        .hot_functions(&config)
-        .iter()
-        .all(|f| f.samples <= 2 && f.percentage <= 100.0 && f.self_percentage <= f.percentage));
+    assert!(
+        data.hot_functions(&config)
+            .iter()
+            .all(|f| f.samples <= 2 && f.percentage <= 100.0 && f.self_percentage <= f.percentage)
+    );
 }
 
 // [PROF-CPU-REPORT] Hot functions are ordered by inclusive share, then self

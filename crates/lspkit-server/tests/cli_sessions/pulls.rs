@@ -5,13 +5,13 @@
 
 use std::collections::HashSet;
 
-use super::common::held_source::{join_retry, start_retry, HeldSource};
+use super::common::held_source::{HeldSource, join_retry, start_retry};
 use super::common::{
-    assert_partial_document, bulk_workspace, clean_exit, initialize_session, partial_generation,
-    report_identity, result_of, uri_for, ReferenceClient, StepResult, SCAN_FILES,
+    ReferenceClient, SCAN_FILES, StepResult, assert_partial_document, bulk_workspace, clean_exit,
+    initialize_session, partial_generation, report_identity, result_of, uri_for,
 };
 use lspkit_server::Message;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tempfile::TempDir;
 
 const BROKEN: &str = "{\"unterminated\": ";

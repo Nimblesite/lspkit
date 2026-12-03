@@ -28,12 +28,29 @@ const LSP_CMD = lspTable({ processes: "processes" });
 const DEFAULT_REFRESH_MS = 2000;
 
 /**
+ * The one fetch in flight per store ([PROF-PROCESSES-SINGLE-FLIGHT]): poll
+ * ticks, the refresh command and the explorer join it instead of each sending
+ * a request. Weak keys, and deleted when the fetch settles, so nothing outlives it.
+ */
+const inFlight = new WeakMap<Store, Promise<void>>();
+
+/**
  * Fetch the process table from the LSP into the store's `processes` Signal.
  * Every outcome lands honestly ([PROF-UI-PROCESSES], #147): no running
  * client stays "loading" (the serverState welcome owns the copy), a failure is
  * "error", and only a successful fetch may render "No processes running".
+ * A call while a fetch is in flight joins it rather than sending another.
  */
 export async function fetchProcessesIntoStore(store: Store): Promise<void> {
+  const joined = inFlight.get(store);
+  if (joined !== undefined) { await joined; return; }
+  const fetch = fetchOnce(store);
+  inFlight.set(store, fetch);
+  try { await fetch; } finally { inFlight.delete(store); }
+}
+
+/** One `processes` request, its outcome landed in the store. */
+async function fetchOnce(store: Store): Promise<void> {
   const client = store.client.value;
   if (client?.isRunning() !== true) {
     store.processesLoading();

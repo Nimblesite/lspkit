@@ -5,9 +5,9 @@
 
 use std::path::Path;
 
-use crate::aggregate::{saturating_i64, HotspotConfig};
-use crate::diagnostics::{hotspot_diagnostics, DiagnosticStyle};
-use crate::export::{export_artifacts, ExportMeta};
+use crate::aggregate::{HotspotConfig, saturating_i64};
+use crate::diagnostics::{DiagnosticStyle, hotspot_diagnostics};
+use crate::export::{ExportMeta, export_artifacts};
 use crate::session::RecordedProfile;
 use crate::wire::ProfileReport;
 

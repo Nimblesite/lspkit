@@ -67,13 +67,12 @@ struct RegistrationGuard {
 
 impl Drop for RegistrationGuard {
     fn drop(&mut self) {
-        if let Ok(mut guard) = self.cancellations.write() {
-            if guard
+        if let Ok(mut guard) = self.cancellations.write()
+            && guard
                 .get(&self.id)
                 .is_some_and(|control| Arc::ptr_eq(control, &self.control))
-            {
-                let _removed = guard.remove(&self.id);
-            }
+        {
+            let _removed = guard.remove(&self.id);
         }
     }
 }

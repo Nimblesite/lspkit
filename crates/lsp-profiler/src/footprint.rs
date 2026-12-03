@@ -33,7 +33,7 @@ pub fn physical_bytes(_process: &Process) -> Option<u64> {
 #[cfg(target_os = "macos")]
 #[must_use]
 pub fn physical_bytes(process: &Process) -> Option<u64> {
-    use libproc::libproc::pid_rusage::{pidrusage, RUsageInfoV2};
+    use libproc::libproc::pid_rusage::{RUsageInfoV2, pidrusage};
     let pid = i32::try_from(process.pid().as_u32()).ok()?;
     pidrusage::<RUsageInfoV2>(pid)
         .ok()

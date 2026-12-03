@@ -4,8 +4,8 @@
 //! analyzer callback. The session owns the generation counter that
 //! [`lspkit::EngineApi`] implementations advance on every successful pass.
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use async_trait::async_trait;
 use lspkit::{Cause, Generation, GenerationEvent};
@@ -71,7 +71,8 @@ impl Session {
     pub fn advance(&self, cause: Cause) -> Generation {
         let next = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let event = GenerationEvent::new(Generation::new(next), cause);
-        let _ = self.events.send(event);
+        // No subscriber is fine: the generation still advances.
+        let _receivers = self.events.send(event).unwrap_or_default();
         Generation::new(next)
     }
 
@@ -85,7 +86,7 @@ impl Session {
         while let Some(trigger) = triggers.recv().await {
             match analyzer.analyze(trigger).await {
                 Ok(()) => {
-                    let _ = self.advance(Cause::Rescan);
+                    let _generation = self.advance(Cause::Rescan);
                 }
                 Err(err) => {
                     tracing::warn!(error = %err, "analyzer pass failed");

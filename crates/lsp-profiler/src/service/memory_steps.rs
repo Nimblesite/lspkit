@@ -6,13 +6,13 @@
 
 use std::sync::Arc;
 
-use super::{pid_of, ProfilerService};
+use super::{ProfilerService, pid_of};
 use crate::error::ProfilerError;
 use crate::memory::{MemoryAction, MemoryError};
 use crate::runtime::{MemoryBackend, MemoryContext, Runtime, TypeQuery};
 use crate::wire::{
-    methods, MemoryIngestParams, MemoryResult, MemorySessionParams, MemoryStartParams,
-    MemoryStartResult, MemoryStep, MemoryTypeParams,
+    MemoryIngestParams, MemoryResult, MemorySessionParams, MemoryStartParams, MemoryStartResult,
+    MemoryStep, MemoryTypeParams, methods,
 };
 use tracing::warn;
 
@@ -97,6 +97,7 @@ impl ProfilerService {
         let (context, runtime, pass) = self.inner.memory.enter(&request.memory_session_id).await?;
         let backend = memory_backend(runtime.as_ref())?;
         pass.run(async {
+            let _turn = self.inner.memory.capture(context.pid).await;
             let action = parameterless_step(backend, method, &context).await?;
             self.to_step(&context.session_id, action).await
         })
@@ -128,6 +129,7 @@ impl ProfilerService {
         let backend = memory_backend(runtime.as_ref())?;
         let query = type_query(request);
         pass.run(async {
+            let _turn = self.inner.memory.capture(context.pid).await;
             let action = if method == methods::MEMORY_REFERENCES {
                 backend.references(&context, &query).await?
             } else {
@@ -197,7 +199,7 @@ async fn parameterless_step(
         other => {
             return Err(ProfilerError::InvalidParams(format!(
                 "unknown method {other}"
-            )))
+            )));
         }
     })
 }

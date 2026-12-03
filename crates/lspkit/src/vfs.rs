@@ -12,5 +12,5 @@ pub mod text;
 
 pub use crate::vfs::document::{DocumentUri, DocumentVersion, Vfs, VfsError};
 pub use crate::vfs::edit::{EditError, Position, Range, TextEdit};
-pub use crate::vfs::encoding::{negotiate, PositionEncoding, UnknownEncoding};
-pub use crate::vfs::text::{char_width, measure, occurrences, prefix_to, word_at, WordSpan};
+pub use crate::vfs::encoding::{PositionEncoding, UnknownEncoding, negotiate};
+pub use crate::vfs::text::{WordSpan, char_width, measure, occurrences, prefix_to, word_at};

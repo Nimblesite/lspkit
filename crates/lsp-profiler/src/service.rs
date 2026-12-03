@@ -10,8 +10,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tracing::{debug, info, warn};
 
@@ -20,15 +20,15 @@ use crate::diagnostics::DiagnosticStyle;
 use crate::error::ProfilerError;
 use crate::memory::diagnostics::MemoryHotspotConfig;
 use crate::memory::session::{MemorySessionManager, MemorySettings};
-use crate::presets::{resolve, SamplingRequest};
+use crate::presets::{SamplingRequest, resolve};
+use crate::process_list::SharedProcessList;
 use crate::report::build_report;
 use crate::runtime::Runtime;
 use crate::session::CpuSessionManager;
 use crate::wire::{
-    methods, CooperativeAttachParams, CooperativeScript, CooperativeScriptParams,
-    KillProcessParams, KillProcessResult, ProcessList, ProcessListParams, ProfileReport,
-    ProfileSessionList, ProfileSessionParams, ProfilerCapabilities, StartProfileParams,
-    StartProfileResult,
+    CooperativeAttachParams, CooperativeScript, CooperativeScriptParams, KillProcessParams,
+    KillProcessResult, ProcessList, ProcessListParams, ProfileReport, ProfileSessionList,
+    ProfileSessionParams, ProfilerCapabilities, StartProfileParams, StartProfileResult, methods,
 };
 use crate::{cooperative, process};
 
@@ -82,6 +82,8 @@ struct Inner {
     config: ProfilerConfig,
     /// Host transport used to publish asynchronous profiler notifications.
     events: Arc<dyn ProfilerEvents>,
+    /// Joins concurrent process-list requests onto one enumeration.
+    processes: SharedProcessList,
 }
 
 /// The profiler of one language server. Cheap to clone.
@@ -147,6 +149,7 @@ impl ProfilerService {
                 memory,
                 config,
                 events,
+                processes: SharedProcessList::default(),
             }),
         }
     }
@@ -204,14 +207,12 @@ impl ProfilerService {
         &self,
         request: ProcessListParams,
     ) -> Result<ProcessList, ProfilerError> {
-        let runtimes = self.inner.runtimes.clone();
-        let roots: Vec<PathBuf> = request.workspace_roots.iter().map(PathBuf::from).collect();
-        let found = tokio::task::spawn_blocking(move || process::enumerate(&runtimes, &roots))
-            .await
-            .map_err(|err| ProfilerError::Other(format!("process enumeration failed: {err}")))?;
-        Ok(ProcessList {
-            processes: found.into_iter().map(|p| p.info).collect(),
-        })
+        let processes = self
+            .inner
+            .processes
+            .list(&self.inner.runtimes, request.workspace_roots)
+            .await?;
+        Ok(ProcessList { processes })
     }
 
     /// Terminate a recognised process. Implements [PROF-PROCESSES-KILL].

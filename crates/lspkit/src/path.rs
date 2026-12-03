@@ -459,7 +459,8 @@ fn percent_encode(input: &str) -> String {
                 out.push(char::from(byte));
             }
             _ => {
-                let _ = write!(out, "%{byte:02X}");
+                // Writing into a `String` cannot fail.
+                let _infallible = write!(out, "%{byte:02X}");
             }
         }
     }

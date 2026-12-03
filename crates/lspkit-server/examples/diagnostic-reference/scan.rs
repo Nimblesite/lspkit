@@ -3,14 +3,14 @@
 //! the snapshot revision moves mid-scan ([LSP-PULL-CONCURRENCY]).
 
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tokio::task::yield_now;
 
 use lspkit_server::pull::PullError;
 use lspkit_server::{CancellationToken, HandlerResult, JsonRpcError, ReplyGate};
 
 use crate::analysis;
-use crate::session::{document_report, Server};
+use crate::session::{Server, document_report};
 
 /// Scan restart budget when the snapshot revision moves mid-scan.
 pub(super) const MAX_SCAN_PASSES: usize = 3;
@@ -205,8 +205,8 @@ fn stamp_document(item: &mut Value, uri: &str, version: i32) -> Result<(), JsonR
     let fields = item
         .as_object_mut()
         .ok_or_else(|| JsonRpcError::new(-32603, "report must be an object"))?;
-    let _ = fields.insert("uri".to_owned(), json!(uri));
-    let _ = fields.insert("version".to_owned(), json!(version));
+    drop(fields.insert("uri".to_owned(), json!(uri)));
+    drop(fields.insert("version".to_owned(), json!(version)));
     Ok(())
 }
 
@@ -239,8 +239,7 @@ fn scanned_documents(sources: &analysis::Sources) -> Result<Vec<String>, JsonRpc
     let mut uris: Vec<String> = sources
         .documents
         .lock()
-        .map(|documents| documents.keys().cloned().collect())
-        .unwrap_or_default();
+        .map_or_default(|documents| documents.keys().cloned().collect());
     if let Some(root) = sources.root.lock().ok().and_then(|root| root.clone()) {
         uris.extend(json_files(&root)?);
     }

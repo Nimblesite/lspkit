@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
 use lspkit::sidecar::inbound::{self, NOTIFICATION_CAPACITY};
-use lspkit::sidecar::{write_frame, DEFAULT_MAX_FRAME};
+use lspkit::sidecar::{DEFAULT_MAX_FRAME, write_frame};
 use serde_json::Value;
 
 /// Notifications sent beyond the buffer.
@@ -28,11 +28,10 @@ struct Captured(Arc<Mutex<Vec<u8>>>);
 
 impl Write for Captured {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        let mut log = self
-            .0
+        self.0
             .lock()
-            .map_err(|poison| std::io::Error::other(poison.to_string()))?;
-        log.extend_from_slice(bytes);
+            .map_err(|poison| std::io::Error::other(poison.to_string()))?
+            .extend_from_slice(bytes);
         Ok(bytes.len())
     }
 

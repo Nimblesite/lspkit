@@ -3,7 +3,7 @@
 
 use std::process::{ExitCode, ExitStatus, Stdio};
 
-use lspkit::sidecar::{inbound, write_frame, TransportError, DEFAULT_MAX_FRAME};
+use lspkit::sidecar::{DEFAULT_MAX_FRAME, TransportError, inbound, write_frame};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, ChildStdin, Command};
 use tokio::task::{JoinError, JoinHandle};

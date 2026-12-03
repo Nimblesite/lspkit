@@ -28,7 +28,7 @@ Reusable Rust components for building language servers, plus the shared CPU and 
 - **Files < 500 lines, functions < 20 lines.** Named constants, not literals.
 - **Models are generated with [typeDiagram](https://typediagram.dev/docs/language-reference.html)**, never hand-written or committed.
 - **Global state lives in one `state.rs` per crate** (or the language's equivalent).
-- **Dependency versions stay in sync** across manifests, `.github/workflows/` and `.devcontainer/`. The Rust toolchain is pinned to one exact version in `rust-toolchain.toml` and in each workflow's `toolchain:` input, never `stable`. Every consumer language server pins the same version.
+- **Dependency versions stay in sync** across manifests, `.github/workflows/` and `.devcontainer/`. The Rust toolchain is pinned to one exact version (1.100.1, [DEPS-MSRV]) in `rust-toolchain.toml`, each workflow's `toolchain:` input, the devcontainer and `rust-version`, never `stable`. Every consumer language server pins the same version.
 - **Structured logging only**: `tracing` (Rust), the package `logger` module (TypeScript), `Microsoft.Extensions.Logging` (.NET). Never log PII, secrets, file contents or user paths.
 - **Bug fixes follow [fix-bug](.agents/skills/fix-bug/SKILL.md)**: failing test first. Skills live in `.agents/skills/`; run `node scripts/link-skills.mjs` after adding one.
 
@@ -40,6 +40,7 @@ Language servers run for days, so a retained allocation is a production bug. The
 - **Every registration has an RAII owner.** Pending-response entries, cancellation controls, watcher tasks and subscriptions are removed by a guard's `Drop`. That includes error, rejection, cancellation and abandoned-future paths. Never rely on a later sweep or count call.
 - **Every spawned task is owned.** Keep the `JoinHandle` and abort it in the owner's `Drop`, never `drop(tokio::spawn(..))`. Background loops exit when their consumers close (`select!` on `closed()`), not only on EOF.
 - **Every keyed map or cache has an eviction boundary.** `didClose`, session teardown or an explicit `clear()` removes per-URI state from *every* map that holds it, including memo and Salsa inputs. A new map without a documented, tested eviction path is rejected.
+- **Memory-safety lints are all `deny`** ([DEPS-LINT-MEMORY]). They live in the alphabetized `Memory safety` sections of the root `Cargo.toml` lint tables; add new ones there.
 - **Every fix and every new long-lived structure ships a leak regression** that fails before the fix. Either a single-test binary using `test-support/state.rs` `assert_releases_heap` (exact allocator bytes), or a `Weak::strong_count() == 0` check after teardown. No RSS, timing or `sleep` probes.
 
 ## Rust

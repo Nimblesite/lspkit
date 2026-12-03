@@ -342,12 +342,12 @@ impl PullStore {
     /// later pull. Lock order: database owner, query state, then the queue.
     fn retire_forgotten(&self) -> Result<(), PullError> {
         let shared = Arc::clone(&*self.query.lock().map_err(poisoned)?);
-        let applied = match shared.try_lock() {
+
+        match shared.try_lock() {
             Ok(mut query) => query.forget_pending(&self.forgotten),
             Err(TryLockError::WouldBlock) => Ok(()),
             Err(TryLockError::Poisoned(source)) => Err(poisoned(source).into()),
-        };
-        applied
+        }
     }
 
     /// Supersede in-flight work and invalidate inter-file dependencies.
@@ -430,11 +430,21 @@ impl PullStore {
         query.forget_pending(&self.forgotten)?;
         let revision = self.query_revision(&shared)?;
         let generation = self.generation.load(Ordering::Acquire);
-        let report = query.compute(uri, version, revision, generation, cancel)?;
-        if self.revision() != revision {
-            return Err(PullError::Superseded);
+        // The query lock covers the computation and the supersession check.
+        let report = query
+            .compute(uri, version, revision, generation, cancel)
+            .and_then(|report| self.current(revision, report));
+        drop(query);
+        report
+    }
+
+    /// `report`, unless a clear replaced `revision` while it was computed.
+    fn current(&self, revision: u64, report: PullReport) -> Result<PullReport, PullError> {
+        if self.revision() == revision {
+            Ok(report)
+        } else {
+            Err(PullError::Superseded)
         }
-        Ok(report)
     }
 
     /// A queued query cannot use discarded inputs under a replacement identity.
@@ -475,13 +485,11 @@ mod memory_tests {
         let store = PullStore::new(Arc::new(|_| Ok(Arc::new(Vec::new()))));
         let populated = store.diagnostics("file:///closed.json", 1);
         assert!(populated.is_ok(), "populate Salsa input: {populated:?}");
-        let owner = store.query.lock();
-        assert!(owner.is_ok(), "database owner lock");
-        let Ok(owner) = owner else {
+        let queued = store.query.lock().ok().map(|owner| Arc::clone(&*owner));
+        assert!(queued.is_some(), "database owner lock");
+        let Some(queued) = queued else {
             return;
         };
-        let queued = Arc::clone(&*owner);
-        drop(owner);
         let allocation = Arc::downgrade(&queued);
         assert_eq!(store.clear(), Ok(()), "discard closed inputs");
         assert_eq!(store.query_revision(&queued), Err(PullError::Superseded));

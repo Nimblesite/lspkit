@@ -51,17 +51,21 @@ fn assert_batch(batch: &Value, root: &Path, child: &Path, recursive: bool, remov
         root.join("config.json")
     };
     let kind = if removed { "removed" } else { "touched" };
-    assert!(paths
-        .iter()
-        .any(|(event, path)| *event == kind && *path == target));
+    assert!(
+        paths
+            .iter()
+            .any(|(event, path)| *event == kind && *path == target)
+    );
     assert_scope(&paths, root, child, recursive);
 }
 
 /// Non-recursive watching excludes descendants; both modes retain root ownership.
 fn assert_scope(paths: &[(&str, PathBuf)], root: &Path, child: &Path, recursive: bool) {
-    assert!(paths
-        .iter()
-        .all(|(_, path)| lspkit::path::is_within(path, root)));
+    assert!(
+        paths
+            .iter()
+            .all(|(_, path)| lspkit::path::is_within(path, root))
+    );
     if !recursive {
         assert!(
             paths.iter().all(|(_, path)| path != child),

@@ -191,9 +191,7 @@ mod tests {
         );
         assert_eq!(files.len(), 1);
         let only = files.first().map(|f| &f.diagnostics);
-        let codes: Vec<&str> = only
-            .map(|d| d.iter().map(|x| x.code.as_str()).collect())
-            .unwrap_or_default();
+        let codes: Vec<&str> = only.map_or_default(|d| d.iter().map(|x| x.code.as_str()).collect());
         assert_eq!(codes, vec!["X-PROF-LINE", "X-PROF-FUNC"]);
         let first = only.and_then(|d| d.first());
         assert_eq!(
@@ -204,9 +202,11 @@ mod tests {
             first.map(|d| (d.line, d.severity.clone(), d.source.as_str())),
             Some((12, DiagnosticLevel::Hint, "profiler"))
         );
-        assert!(files
-            .first()
-            .is_some_and(|f| f.uri.starts_with("file://") && f.uri.ends_with("app.py")));
+        assert!(
+            files
+                .first()
+                .is_some_and(|f| f.uri.starts_with("file://") && f.uri.ends_with("app.py"))
+        );
     }
 
     // Functions a runtime could not locate produce no diagnostic, and relative

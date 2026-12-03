@@ -182,15 +182,15 @@ impl ProfileData {
 
     /// Count one frame and return its deduplicated index.
     fn ingest_frame(&mut self, frame: &StackFrame, is_leaf: bool, seen: &mut SampleSeen) -> usize {
-        if let (Some(file), Some(line)) = (&frame.file, frame.line) {
-            if seen.lines.insert((file.clone(), line)) {
-                *self
-                    .line_hits
-                    .entry(file.clone())
-                    .or_default()
-                    .entry(line)
-                    .or_insert(0) += 1;
-            }
+        if let (Some(file), Some(line)) = (&frame.file, frame.line)
+            && seen.lines.insert((file.clone(), line))
+        {
+            *self
+                .line_hits
+                .entry(file.clone())
+                .or_default()
+                .entry(line)
+                .or_insert(0) += 1;
         }
         let key = FunctionKey {
             file: frame.file.clone(),

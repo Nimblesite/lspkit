@@ -2,7 +2,7 @@
 //! runs the Windows rules too: the public functions only take the Windows
 //! branch on a Windows build, where `tests/path_uri_windows.rs` runs the same table.
 
-use super::{native_to_uri, uri_to_native, Style, UriError};
+use super::{Style, UriError, native_to_uri, uri_to_native};
 
 use super::cases;
 

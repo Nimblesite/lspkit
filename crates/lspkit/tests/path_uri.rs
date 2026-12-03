@@ -4,7 +4,7 @@ use std::path::Path;
 #[cfg(not(windows))]
 use std::path::PathBuf;
 
-use lspkit::path::{path_to_uri, uri_to_path, UriError};
+use lspkit::path::{UriError, path_to_uri, uri_to_path};
 
 /// `path` encodes to exactly `uri`, which decodes back to exactly `path`.
 #[cfg(not(windows))]

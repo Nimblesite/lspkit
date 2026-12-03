@@ -6,11 +6,11 @@
 use std::path::Path;
 
 use super::common::{
-    assert_backend_failure, clean_exit, error_of, initialize_session, reference_binary, result_of,
-    uri_for, ReferenceClient, StepResult,
+    ReferenceClient, StepResult, assert_backend_failure, clean_exit, error_of, initialize_session,
+    reference_binary, result_of, uri_for,
 };
 use lspkit_server::Message;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tempfile::TempDir;
 
 /// The full advertisement every accepted initialize must produce.

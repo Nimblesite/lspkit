@@ -1,6 +1,6 @@
 //! Direct heap accounting shared by isolated, single-test executables. [MEM-LIFETIME]
 
-use stats_alloc::{Region, Stats, StatsAlloc, INSTRUMENTED_SYSTEM};
+use stats_alloc::{INSTRUMENTED_SYSTEM, Region, Stats, StatsAlloc};
 use std::alloc::System;
 
 /// Each test executable has its own instrumented allocator and no sibling tests.

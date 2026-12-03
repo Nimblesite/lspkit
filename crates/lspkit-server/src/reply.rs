@@ -55,6 +55,9 @@ impl ReplyGate {
             return Err(EmissionError::Closed);
         }
         *closed = finish;
-        emit().map_err(EmissionError::Write)
+        // The guard is held through `emit`: emissions never interleave.
+        let emitted = emit().map_err(EmissionError::Write);
+        drop(closed);
+        emitted
     }
 }

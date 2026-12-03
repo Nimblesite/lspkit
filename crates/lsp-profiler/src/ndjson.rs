@@ -6,8 +6,8 @@
 
 use std::io::{Error, ErrorKind, Result};
 
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
 
 /// Maximum accepted newline-delimited frame, including its delimiter.

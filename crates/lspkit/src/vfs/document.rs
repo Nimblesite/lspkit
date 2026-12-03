@@ -80,6 +80,26 @@ struct DocumentEntry {
     version: DocumentVersion,
 }
 
+impl DocumentEntry {
+    /// Apply `edits` as `version`, which must be newer than the stored one.
+    fn change(
+        &mut self,
+        edits: &[TextEdit],
+        version: DocumentVersion,
+        encoding: PositionEncoding,
+    ) -> Result<(), VfsError> {
+        if version.get() <= self.version.get() {
+            return Err(VfsError::StaleVersion {
+                have: self.version.get(),
+                got: version.get(),
+            });
+        }
+        edit::apply(&mut self.rope, edits, encoding)?;
+        self.version = version;
+        Ok(())
+    }
+}
+
 /// Concurrent open-document store.
 #[derive(Debug, Default, Clone)]
 pub struct Vfs {
@@ -117,7 +137,7 @@ impl Vfs {
             version,
         };
         // A reopened URI intentionally replaces and drops its previous entry.
-        let _ = self.entries_mut().insert(uri, entry);
+        drop(self.entries_mut().insert(uri, entry));
     }
 
     /// Apply incremental edits. Called from `textDocument/didChange`.
@@ -132,25 +152,16 @@ impl Vfs {
         edits: &[TextEdit],
         version: DocumentVersion,
     ) -> Result<(), VfsError> {
-        let mut entries = self.entries_mut();
-        let entry = entries
+        self.entries_mut()
             .get_mut(uri)
-            .ok_or_else(|| VfsError::NotFound(uri.as_str().to_owned()))?;
-        if version.get() <= entry.version.get() {
-            return Err(VfsError::StaleVersion {
-                have: entry.version.get(),
-                got: version.get(),
-            });
-        }
-        edit::apply(&mut entry.rope, edits, self.encoding)?;
-        entry.version = version;
-        Ok(())
+            .ok_or_else(|| VfsError::NotFound(uri.as_str().to_owned()))?
+            .change(edits, version, self.encoding)
     }
 
     /// Remove a document. Called from `textDocument/didClose`.
     pub fn close(&self, uri: &DocumentUri) {
         // Closing an unknown document is idempotent; a removed entry can be dropped.
-        let _ = self.entries_mut().remove(uri);
+        drop(self.entries_mut().remove(uri));
     }
 
     /// Read a document's current text. Returns `None` if not tracked.

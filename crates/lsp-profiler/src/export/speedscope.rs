@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use super::{artifact_path, sorted_threads, validate_exportable, write_artifact, ExportMeta};
+use super::{ExportMeta, artifact_path, sorted_threads, validate_exportable, write_artifact};
 use crate::aggregate::ProfileData;
 
 /// Top-level speedscope document consumed directly by the profile viewer.
@@ -203,7 +203,7 @@ mod tests {
             file: None,
             line: None,
         }];
-        let _ = data.thread_stacks.insert(1, vec![vec![0], vec![0]]);
+        drop(data.thread_stacks.insert(1, vec![vec![0], vec![0]]));
         let path = export(&data, &meta("ss-3"), dir.path())
             .expect("export speedscope data without source locations");
         let json = read_json(&path).expect("read exported speedscope JSON");
@@ -232,8 +232,8 @@ mod tests {
             let stacks: Vec<Vec<usize>> = (0..15_000_usize)
                 .map(|s| (0..=s % 5).map(|d| (s + d) % 200).collect())
                 .collect();
-            let _ = data.thread_weights.insert(tid, vec![0.01; stacks.len()]);
-            let _ = data.thread_stacks.insert(tid, stacks);
+            drop(data.thread_weights.insert(tid, vec![0.01; stacks.len()]));
+            drop(data.thread_stacks.insert(tid, stacks));
         }
         let dir = tempfile::tempdir().expect("create temporary speedscope directory");
         let started = std::time::Instant::now();

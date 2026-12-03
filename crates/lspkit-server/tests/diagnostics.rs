@@ -3,11 +3,11 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use lspkit::vfs::DocumentUri;
 use lspkit::Generation;
+use lspkit::vfs::DocumentUri;
 use lspkit_server::{
-    diagnostics::document_uri_from_path, Diagnostic, DiagnosticsBatch, DiagnosticsBus,
-    DiagnosticsSink, Severity,
+    Diagnostic, DiagnosticsBatch, DiagnosticsBus, DiagnosticsSink, Severity,
+    diagnostics::document_uri_from_path,
 };
 
 /// Per-connection consumers one long-lived bus sees attach and leave.
@@ -64,7 +64,7 @@ async fn single_sink_receives_batch() {
     assert_eq!(count, 1);
 
     bus.publish(make_batch("file:///a", 2, 3)).await;
-    let captured = recorder.batches.lock().expect("lock");
+    let captured = std::mem::take(&mut *recorder.batches.lock().expect("lock"));
     assert_eq!(captured.len(), 1);
     let first = captured.first().expect("exactly one batch captured");
     assert_eq!(first.uri.as_str(), "file:///a");
@@ -221,10 +221,7 @@ async fn a_registration_that_outlives_its_bus_drops_cleanly() {
     let bus = DiagnosticsBus::new();
     let registration = bus.attach_owned(sink(Arc::clone(&recorder)));
     bus.publish(make_batch("file:///a.rs", 1, 1)).await;
-    assert_eq!(
-        recorder.batches.lock().map(|b| b.len()).unwrap_or_default(),
-        1
-    );
+    assert_eq!(recorder.batches.lock().map_or_default(|b| b.len()), 1);
     assert_eq!(format!("{registration:?}"), "SinkRegistration { .. }");
     drop(bus);
     drop(recorder);

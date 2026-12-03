@@ -6,7 +6,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use lspkit::config::{find_ancestor, load_from_ancestor, load_from_path, LoadError, LoadedConfig};
+use lspkit::config::{LoadError, LoadedConfig, find_ancestor, load_from_ancestor, load_from_path};
 use serde::Deserialize;
 use tempfile::TempDir;
 

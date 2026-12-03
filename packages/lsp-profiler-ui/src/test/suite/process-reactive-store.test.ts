@@ -10,6 +10,7 @@
 // (process-poll.ts), gated on view visibility.
 
 import * as assert from "node:assert";
+import { once } from "node:events";
 import * as vscode from "vscode";
 import type { ProcessInfo } from "../../process-explorer";
 import { ProcessesProvider } from "../../process-explorer";
@@ -183,6 +184,40 @@ suite("Processes — pure projection of store Signals (#148)", () => {
       polling.dispose();
       visibility.dispose();
     }
+  });
+
+  test("a burst of refreshes sends one processes request and a later refresh sends another (SharpLsp #666)", async () => {
+    const BURST = 15;
+    let sent = 0;
+    const gate = new EventTarget();
+    const store = createProfilerStore(fakeHost());
+    seedSignal(store.client, fakeLanguageClient({
+      isRunning: (): boolean => true,
+      onDidChangeState: (): vscode.Disposable => ({ dispose: (): undefined => undefined }),
+      sendRequest: async (): Promise<unknown> => {
+        sent += 1;
+        await once(gate, "release");
+        return { processes: [toWireProcess(proc(sent))] };
+      },
+    }));
+
+    // Poll ticks, the refresh command and the explorer all fetch at once.
+    const burst = Array.from({ length: BURST }, async () => { await fetchProcessesIntoStore(store); });
+    await nextMicrotask();
+    assert.strictEqual(sent, 1, "a refresh that finds one in flight joins it");
+    gate.dispatchEvent(new Event("release"));
+    await Promise.all(burst);
+    assert.strictEqual(sent, 1, "the burst stayed one request after it answered");
+    assert.strictEqual(store.processes.value.fetch, "loaded");
+    assert.deepStrictEqual(store.processes.value.list.map((row) => row.pid), [1], "every joined caller sees the one answer");
+
+    // Once the burst has answered, the next refresh asks the server again.
+    const later = fetchProcessesIntoStore(store);
+    await nextMicrotask();
+    assert.strictEqual(sent, 2, "a refresh after the burst is a new request");
+    gate.dispatchEvent(new Event("release"));
+    await later;
+    assert.deepStrictEqual(store.processes.value.list.map((row) => row.pid), [2], "the later refresh lands its own answer");
   });
 
   test("every fetch outcome lands honestly in the store (#147 via the store path)", async () => {

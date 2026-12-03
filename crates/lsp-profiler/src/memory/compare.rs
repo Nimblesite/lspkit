@@ -101,10 +101,7 @@ fn growth(
         count_diff: count_after - count_before,
         size_bytes: size_after,
         count: count_after,
-        traceback: after
-            .or(before)
-            .map(|s| s.traceback.clone())
-            .unwrap_or_default(),
+        traceback: after.or(before).map_or_default(|s| s.traceback.clone()),
     }
 }
 

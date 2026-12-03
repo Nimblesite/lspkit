@@ -1,6 +1,6 @@
 //! Real close notifications must release Salsa-owned diagnostics. [LSP-PULL-SALSA]
 
-use super::{handle_notification, Outbox, Server};
+use super::{Outbox, Server, handle_notification};
 use lspkit_server::Message;
 use serde_json::json;
 use std::sync::Arc;
@@ -11,13 +11,13 @@ fn closing_after_a_source_lock_panic_releases_retained_text() {
     let server = Server::new(Outbox::new(sender));
     let poisoned = std::panic::catch_unwind(|| {
         let mut documents = server.sources.documents.lock().expect("source registry");
-        let _ = documents.insert(
+        drop(documents.insert(
             "file:///poisoned.json".to_owned(),
             crate::analysis::Document {
                 text: " ".repeat(64 * 1024),
                 version: 1,
             },
-        );
+        ));
         std::panic::resume_unwind(Box::new(()));
     });
     assert!(poisoned.is_err());
@@ -82,10 +82,12 @@ fn closing_documents_releases_their_salsa_diagnostic_allocations() {
         0,
         "closed documents retain real Salsa diagnostic allocations while the session remains alive"
     );
-    assert!(server
-        .sources
-        .documents
-        .lock()
-        .expect("source documents")
-        .is_empty());
+    assert!(
+        server
+            .sources
+            .documents
+            .lock()
+            .expect("source documents")
+            .is_empty()
+    );
 }

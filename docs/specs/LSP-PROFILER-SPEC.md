@@ -230,6 +230,10 @@ The `processes` command reads the OS process table once (`sysinfo`), with no ele
 
 Attachable processes sort by CPU, and non-attachable ones sort last.
 
+### [PROF-PROCESSES-SINGLE-FLIGHT] One enumeration per burst
+
+Reading the process table takes most of a second. A `processes` request that arrives while an enumeration with the same `workspace_roots` is in flight joins it and gets the same list; it never takes a list that finished before it arrived. The service keeps one list at most, replaced by each enumeration. The enumeration logs its count at debug level. The UI library sends one request at a time per store: a poll tick, the refresh command or the explorer that finds a fetch in flight joins it.
+
 ### [PROF-PROCESSES-SCOPE] Scope
 
 Every process a runtime recognises is returned. Workspace membership and debugger plumbing are display attributes, not filters. Logs record counts only, never argv or user names.
@@ -450,6 +454,10 @@ A session leaves the manager through `memory.stop`, through eviction once more t
 ### [PROF-MEMORY-STEP] Steps
 
 The `snapshot`, `diff`, `references`, `objectsByType`, `gcCollect` and `stop` commands each return a `MemoryStep`.
+
+### [PROF-MEMORY-ONE-CAPTURE] One capture per process
+
+A heap capture reads the whole managed heap and can need gigabytes. At most one memory step runs per target process at a time: a second `snapshot`, `diff`, `gcCollect`, `references` or `objects` step on that process, from the same session or another, waits until the first answers. A queued step is still ended by a stop ([PROF-MEMORY-STOP]). The per-process lock is removed when no step holds or awaits it, including when a queued step is cancelled. The UI library sends one memory operation at a time: a manual Snapshot, Compare, GC, References or Objects command that finds an operation in flight (manual or autopilot) is refused with a message and sends nothing.
 
 ### [PROF-MEMORY-STOP] Stop
 

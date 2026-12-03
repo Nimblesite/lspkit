@@ -1,13 +1,13 @@
 //! Serialized message egress for the LSP session. [LSP-PULL-CANCELLATION]
 
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use lspkit_server::{Message, MessageWriter};
 use tokio::io::Stdout;
-use tokio::sync::mpsc;
 use tokio::sync::Notify;
+use tokio::sync::mpsc;
 
 /// The watcher's unsolicited notification.
 pub(super) const WORKSPACE_CHANGED: &str = "$/referenceWorkspaceChanged";

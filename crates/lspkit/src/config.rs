@@ -6,5 +6,5 @@
 pub mod layered;
 
 pub use crate::config::layered::{
-    find_ancestor, load_from_ancestor, load_from_path, LoadError, LoadedConfig,
+    LoadError, LoadedConfig, find_ancestor, load_from_ancestor, load_from_path,
 };

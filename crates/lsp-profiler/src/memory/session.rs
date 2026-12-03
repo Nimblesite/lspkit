@@ -5,21 +5,22 @@
 //! [`MemoryPayload`] into a scored [`MemoryResult`], whichever way the
 //! runtime acquired it.
 
+use super::capture::{Capture, Captures};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use tokio::sync::Mutex;
 use tracing::info;
 
 use super::compare::{compare, from_changes};
-use super::diagnostics::{allocation_diagnostics, leak_diagnostics, MemoryHotspotConfig};
+use super::diagnostics::{MemoryHotspotConfig, allocation_diagnostics, leak_diagnostics};
 use super::gate::{StepGate, StepPass};
 use super::leaks::LeakTracker;
 use super::timeline::{MemoryTimeline, TREND_POINTS};
-use super::{heapprofile, MemoryError, MemoryPayload};
+use super::{MemoryError, MemoryPayload, heapprofile};
 use crate::diagnostics::DiagnosticStyle;
 use crate::runtime::{MemoryContext, Runtime};
 use crate::wire::{FileDiagnostics, HeapDiff, HeapSnapshot, MemoryOutcome, MemoryResult};
@@ -74,6 +75,8 @@ pub struct MemorySessionManager {
     next_seq: AtomicU64,
     /// Shared scoring, diagnostic, and artifact-output configuration.
     settings: MemorySettings,
+    /// One heap capture at a time per process ([PROF-MEMORY-ONE-CAPTURE]).
+    captures: Captures,
 }
 
 impl std::fmt::Debug for MemorySessionManager {
@@ -91,7 +94,13 @@ impl MemorySessionManager {
             sessions: Mutex::new(HashMap::new()),
             next_seq: AtomicU64::new(0),
             settings,
+            captures: Captures::default(),
         }
+    }
+
+    /// Wait for `pid`'s turn: one memory step at a time per process.
+    pub(crate) async fn capture(&self, pid: u32) -> Capture {
+        self.captures.capture(pid).await
     }
 
     /// Open a session for `pid` on `runtime`; returns its context.
@@ -119,11 +128,11 @@ impl MemorySessionManager {
             snapshot_count: 0,
             gate: StepGate::new(),
         };
-        let evicted = {
-            let mut sessions = self.sessions.lock().await;
-            let _ = sessions.insert(context.session_id.clone(), session);
-            evict_oldest(&mut sessions)
-        };
+        let evicted = admit(
+            &mut *self.sessions.lock().await,
+            context.session_id.clone(),
+            session,
+        );
         release(evicted).await;
         context
     }
@@ -137,11 +146,8 @@ impl MemorySessionManager {
         &self,
         session_id: &str,
     ) -> Result<(MemoryContext, Arc<dyn Runtime>), MemoryError> {
-        let sessions = self.sessions.lock().await;
-        let session = sessions
-            .get(session_id)
-            .ok_or_else(|| MemoryError::UnknownSession(session_id.to_owned()))?;
-        Ok((session.context.clone(), Arc::clone(&session.runtime)))
+        let (context, runtime, _gate) = self.parts(session_id).await?;
+        Ok((context, runtime))
     }
 
     /// The context and runtime of a session, and the step's admission to it.
@@ -154,15 +160,24 @@ impl MemorySessionManager {
         &self,
         session_id: &str,
     ) -> Result<(MemoryContext, Arc<dyn Runtime>, StepPass), MemoryError> {
-        let (context, runtime, gate) = {
-            let sessions = self.sessions.lock().await;
-            let session = sessions
-                .get(session_id)
-                .ok_or_else(|| MemoryError::UnknownSession(session_id.to_owned()))?;
-            let runtime = Arc::clone(&session.runtime);
-            (session.context.clone(), runtime, session.gate.clone())
-        };
+        let (context, runtime, gate) = self.parts(session_id).await?;
         Ok((context, runtime, gate.admit(session_id).await?))
+    }
+
+    /// A session's context, runtime and step gate, cloned under the registry lock.
+    async fn parts(
+        &self,
+        session_id: &str,
+    ) -> Result<(MemoryContext, Arc<dyn Runtime>, StepGate), MemoryError> {
+        self.sessions
+            .lock()
+            .await
+            .get(session_id)
+            .map(|session| {
+                let runtime = Arc::clone(&session.runtime);
+                (session.context.clone(), runtime, session.gate.clone())
+            })
+            .ok_or_else(|| MemoryError::UnknownSession(session_id.to_owned()))
     }
 
     /// End every step in flight on a session and wait until each has answered
@@ -185,7 +200,7 @@ impl MemorySessionManager {
 
     /// Close a session.
     pub async fn close(&self, session_id: &str) {
-        let _ = self.sessions.lock().await.remove(session_id);
+        drop(self.sessions.lock().await.remove(session_id));
     }
 
     /// Close every session and stop each in its backend. Call on shutdown.
@@ -223,11 +238,13 @@ impl MemorySessionManager {
         session_id: &str,
         payload: MemoryPayload,
     ) -> Result<MemoryResult, MemoryError> {
-        let mut sessions = self.sessions.lock().await;
-        let session = sessions
+        let (outcome, diagnostics) = self
+            .sessions
+            .lock()
+            .await
             .get_mut(session_id)
-            .ok_or_else(|| MemoryError::UnknownSession(session_id.to_owned()))?;
-        let (outcome, diagnostics) = session.score(payload, &self.settings);
+            .ok_or_else(|| MemoryError::UnknownSession(session_id.to_owned()))?
+            .score(payload, &self.settings);
         Ok(MemoryResult {
             memory_session_id: session_id.to_owned(),
             outcome,
@@ -305,6 +322,16 @@ impl MemorySession {
         info!(session_id = %self.context.session_id, growths = diff.grown.len(), "memory diff scored");
         (MemoryOutcome::Diff { diff, leaks }, diagnostics)
     }
+}
+
+/// Register `session` under `id`, returning any sessions evicted past the cap.
+fn admit(
+    sessions: &mut HashMap<String, MemorySession>,
+    id: String,
+    session: MemorySession,
+) -> Vec<MemorySession> {
+    drop(sessions.insert(id, session));
+    evict_oldest(sessions)
 }
 
 /// Remove the oldest sessions beyond [`MAX_SESSIONS`]; returns them so their

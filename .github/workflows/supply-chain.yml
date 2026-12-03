@@ -32,6 +32,8 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
         with:
           command: check advisories bans licenses sources
+          # The one pinned toolchain ([DEPS-MSRV]); the action's image lacks it.
+          rust-version: "1.100.1"
 
   osv-scanner:
     name: osv-scanner (Cargo.lock + npm lockfiles)

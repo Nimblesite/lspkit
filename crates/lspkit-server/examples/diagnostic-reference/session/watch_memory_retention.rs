@@ -1,6 +1,6 @@
 //! The initialized reference watcher must not retain closed-session source allocations.
 
-use super::{handle_notification, register_handlers, Outbox, Server};
+use super::{Outbox, Server, handle_notification, register_handlers};
 use lspkit_server::{HandlerResult, Message, RequestId};
 use serde_json::json;
 use std::sync::Arc;

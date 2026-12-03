@@ -138,7 +138,8 @@ fn tail_thread(
     };
     stream_ticks(sample_file, reader, &sink);
     cleanup(sample_file);
-    let _ = done.send(());
+    // The requester may have stopped waiting; the tail is finished either way.
+    let _requester_gone = done.send(()).is_err();
     debug!("cooperative tail finished");
 }
 
@@ -172,7 +173,7 @@ fn stream_ticks(sample_file: &Path, mut reader: BufReader<File>, sink: &SamplerS
     let mut warned = false;
     loop {
         if sink.stop_requested() && drain_deadline.is_none() {
-            let _ = std::fs::write(stop_sentinel(sample_file), b"stop");
+            drop(std::fs::write(stop_sentinel(sample_file), b"stop"));
             drain_deadline = Some(Instant::now() + STOP_DRAIN_GRACE);
         }
         match reader.read_line(&mut line) {
@@ -238,15 +239,15 @@ fn to_samples(ticks: Vec<TickThread>) -> Vec<ThreadSample> {
 /// files, so an abandoned attach never leaves a writer sampling into a file
 /// nobody reads. [PROF-CPU-COOPERATIVE]
 fn abandon(sample_file: &Path) {
-    let _ = std::fs::write(stop_sentinel(sample_file), b"stop");
+    drop(std::fs::write(stop_sentinel(sample_file), b"stop"));
     std::thread::sleep(STOP_DRAIN_GRACE);
     cleanup(sample_file);
 }
 
 /// Remove the sample file and its sentinel.
 fn cleanup(sample_file: &Path) {
-    let _ = std::fs::remove_file(sample_file);
-    let _ = std::fs::remove_file(stop_sentinel(sample_file));
+    drop(std::fs::remove_file(sample_file));
+    drop(std::fs::remove_file(stop_sentinel(sample_file)));
 }
 
 #[cfg(test)]

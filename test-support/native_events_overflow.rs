@@ -2,7 +2,7 @@
 use serde_json::Value;
 use tokio::io::AsyncReadExt;
 
-use super::native_events::{reference_program, NativeEvents};
+use super::native_events::{NativeEvents, reference_program};
 
 #[path = "stopped_process.rs"]
 mod stopped_process;

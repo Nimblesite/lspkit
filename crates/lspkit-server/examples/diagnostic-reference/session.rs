@@ -14,17 +14,17 @@ use lspkit_server::{
     HandlerResult, JsonRpcError, Message, ReplyGate, RequestId, TextSync,
 };
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tokio::io::BufReader;
 
 use crate::analysis::{self, Document, Sources};
-use crate::wire::{pump, Outbox};
+use crate::wire::{Outbox, pump};
 use crate::{ingress, scan};
 
 mod handlers;
 mod tasks;
 pub(super) use handlers::release_untracked;
-use handlers::{register_handlers, HandlerState};
+use handlers::{HandlerState, register_handlers};
 use tasks::Tasks;
 
 #[cfg(test)]
@@ -169,7 +169,7 @@ fn store_document(server: &Server, document: Option<(String, Document)>) {
         return;
     };
     if let Ok(mut documents) = server.sources.documents.lock() {
-        let _ = documents.insert(uri, document);
+        drop(documents.insert(uri, document));
     }
     server.pull.invalidate();
 }
@@ -357,7 +357,7 @@ fn schedule_scan(server: &Server, id: RequestId, params: Value, tasks: &mut Task
 /// Keep the scan's reply gate so the terminal reply closes the stream.
 fn remember_gate(server: &Server, id: &RequestId, gate: ReplyGate) {
     if let Ok(mut gates) = server.gates.lock() {
-        let _ = gates.insert(id.clone(), gate);
+        drop(gates.insert(id.clone(), gate));
     }
 }
 

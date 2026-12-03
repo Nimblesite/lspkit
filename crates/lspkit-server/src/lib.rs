@@ -47,5 +47,5 @@ pub use crate::outbound::{Outbound, OutboundError, OutboundResponse, OutboundRes
 pub use crate::progress::{NoopReporter, ProgressReporter, ProgressSink, ProgressUpdate};
 pub use crate::reply::{EmissionError, ReplyGate};
 pub use crate::workspace::{Workspace, WorkspaceFolder};
-pub use lspkit::path::{path_to_uri, uri_to_path, UriError};
+pub use lspkit::path::{UriError, path_to_uri, uri_to_path};
 pub use tokio_util::sync::CancellationToken;

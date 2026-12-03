@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use async_trait::async_trait;
 
-use super::{MemorySessionManager, MemorySettings, MAX_SESSIONS};
+use super::{MAX_SESSIONS, MemorySessionManager, MemorySettings};
 use crate::diagnostics::DiagnosticStyle;
 use crate::memory::diagnostics::MemoryHotspotConfig;
 use crate::memory::{MemoryAction, MemoryError, MemoryPayload};
@@ -60,7 +60,7 @@ impl MemoryBackend for Holding {
         }
     }
     async fn start(&self, context: &MemoryContext) -> Result<MemoryAction, MemoryError> {
-        let _ = self.lock().insert(context.session_id.clone(), Arc::new(()));
+        drop(self.lock().insert(context.session_id.clone(), Arc::new(())));
         Ok(ack())
     }
     async fn snapshot(&self, _context: &MemoryContext) -> Result<MemoryAction, MemoryError> {
@@ -87,7 +87,7 @@ impl MemoryBackend for Holding {
         Ok(ack())
     }
     async fn stop(&self, context: &MemoryContext) -> Result<MemoryAction, MemoryError> {
-        let _ = self.lock().remove(&context.session_id);
+        drop(self.lock().remove(&context.session_id));
         Ok(ack())
     }
     async fn parse(
@@ -146,11 +146,13 @@ async fn start_sessions(
     for _ in 0..count {
         let shared: Arc<dyn Runtime> = Arc::<HoldingRuntime>::clone(runtime);
         let context = manager.open(shared, std::process::id(), None).await;
-        let _ = runtime
-            .backend
-            .start(&context)
-            .await
-            .map_err(|e| e.to_string())?;
+        drop(
+            runtime
+                .backend
+                .start(&context)
+                .await
+                .map_err(|e| e.to_string())?,
+        );
         markers.push(
             runtime
                 .backend

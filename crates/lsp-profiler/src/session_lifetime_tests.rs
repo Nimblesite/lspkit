@@ -86,8 +86,8 @@ fn retained(runtime: &Arc<dyn Runtime>) -> usize {
 }
 
 #[tokio::test]
-async fn sessions_that_ended_by_duration_and_are_never_stopped_do_not_accumulate(
-) -> Result<(), String> {
+async fn sessions_that_ended_by_duration_and_are_never_stopped_do_not_accumulate()
+-> Result<(), String> {
     let manager = CpuSessionManager::default();
     let runtime: Arc<dyn Runtime> = Arc::new(Recorded);
     for pid in 1..=ABANDONED {

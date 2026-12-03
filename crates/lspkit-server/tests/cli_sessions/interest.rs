@@ -3,10 +3,10 @@ use std::collections::HashMap;
 
 use super::common::held_source::{release_original, source_session};
 use super::common::{
-    clean_exit, error_of, result_of, uri_for, workspace_session, ReferenceClient, StepResult,
+    ReferenceClient, StepResult, clean_exit, error_of, result_of, uri_for, workspace_session,
 };
 use lspkit_server::{Message, RequestId};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// One document pull request frame.
 fn document(id: i64, uri: &str, previous: &str) -> Message {
@@ -37,10 +37,10 @@ async fn replies(
     let mut replies = HashMap::new();
     while replies.len() < count {
         let message = client.next_message().await?;
-        if let Some(id) = message.id.clone() {
-            if replies.insert(id, message).is_some() {
-                return Err("one terminal per id".into());
-            }
+        if let Some(id) = message.id.clone()
+            && replies.insert(id, message).is_some()
+        {
+            return Err("one terminal per id".into());
         }
     }
     Ok(replies)
@@ -131,9 +131,11 @@ async fn replacing_workspace_context_retires_every_document_interest() {
         .get(&RequestId::Number(112))
         .expect("terminal for the new initialize");
     assert!(reinitialized.error.is_none());
-    assert!(result_of(reinitialized)
-        .get("capabilities")
-        .is_some_and(Value::is_object));
+    assert!(
+        result_of(reinitialized)
+            .get("capabilities")
+            .is_some_and(Value::is_object)
+    );
     clean_exit!(client);
 }
 

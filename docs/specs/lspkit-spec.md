@@ -151,7 +151,8 @@ Language servers run for days, so an allocation retained after the work that nee
 - `lsp-types` (current major).
 - `notify` 8.x, `ropey` 1.x, `tokio-util` (for `CancellationToken`). Concurrent maps are std `RwLock`/`Mutex` maps, not a map crate.
 - **[DEPS-MINIMAL]** Every third-party crate earns its place. A crate used for one or two calls is replaced by a small, tested function in the owning module, unless it carries a hard correctness domain (a parser, Unicode tables, a flame-graph renderer, OS process APIs). Every feature enabled on a crate is used.
-- **[DEPS-MSRV]** `rust-version` is the highest `rust-version` any locked dependency declares (1.95). It is raised with the upgrade that needs it, never left below what the lockfile requires.
+- **[DEPS-MSRV]** `rust-version` is the one pinned toolchain, 1.100.1: the same exact version in `rust-toolchain.toml`, every workflow's `toolchain:` input, the devcontainer's Rust feature and `[workspace.package].rust-version`. Never `stable`, never a range. The workspace is edition 2024.
+- **[DEPS-LINT-MEMORY]** Every rustc and clippy lint that guards memory safety, pointer validity, FFI layout, drop order, lock lifetimes or memory footprint is `deny`, from every group including nursery and restriction. Each lint table keeps them in one alphabetized `Memory safety` section of the root `Cargo.toml`; a new lint goes there. `unknown_lints` is `deny`, so a misspelt or retired lint name fails the build.
 - `lspkit::sidecar` carries opaque length-prefixed payloads; the consumer picks the encoding (JSON, MessagePack, CBOR) and its crate.
 - **No `tower-lsp`.** Ever.
 

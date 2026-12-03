@@ -8,7 +8,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::{ProfilerConfig, ProfilerEvents, ProfilerService};
 use crate::error::ProfilerError;
@@ -17,7 +17,7 @@ use crate::runtime::{
     Classification, CpuBackend, FrameFilter, KeepAllFrames, MemoryBackend, MemoryContext,
     ProcessCandidate, Runtime, TypeQuery,
 };
-use crate::wire::{methods, MemoryCapabilities, MemoryMode};
+use crate::wire::{MemoryCapabilities, MemoryMode, methods};
 
 /// Runtime identity.
 const RUNTIME_ID: &str = "refusing";
@@ -168,8 +168,8 @@ struct Child(std::process::Child);
 
 impl Drop for Child {
     fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        drop(self.0.kill());
+        drop(self.0.wait());
     }
 }
 

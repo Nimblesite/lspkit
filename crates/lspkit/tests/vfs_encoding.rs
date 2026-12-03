@@ -2,7 +2,7 @@
 
 use std::str::FromStr;
 
-use lspkit::vfs::{negotiate, PositionEncoding, UnknownEncoding};
+use lspkit::vfs::{PositionEncoding, UnknownEncoding, negotiate};
 
 #[test]
 fn default_encoding_is_utf16() {

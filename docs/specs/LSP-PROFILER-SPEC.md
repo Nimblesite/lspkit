@@ -457,7 +457,7 @@ The `snapshot`, `diff`, `references`, `objectsByType`, `gcCollect` and `stop` co
 
 ### [PROF-MEMORY-ONE-CAPTURE] One capture per process
 
-A heap capture reads the whole managed heap and can need gigabytes. At most one memory step runs per target process at a time: a second `snapshot`, `diff`, `gcCollect`, `references` or `objects` step on that process, from the same session or another, waits until the first answers. A queued step is still ended by a stop ([PROF-MEMORY-STOP]). The per-process lock is removed when no step holds or awaits it, including when a queued step is cancelled.
+A heap capture reads the whole managed heap and can need gigabytes. At most one memory step runs per target process at a time: a second `snapshot`, `diff`, `gcCollect`, `references` or `objects` step on that process, from the same session or another, waits until the first answers. A queued step is still ended by a stop ([PROF-MEMORY-STOP]). The per-process lock is removed when no step holds or awaits it, including when a queued step is cancelled. The UI library sends one memory operation at a time: a manual Snapshot, Compare, GC, References or Objects command that finds an operation in flight (manual or autopilot) is refused with a message and sends nothing.
 
 ### [PROF-MEMORY-STOP] Stop
 

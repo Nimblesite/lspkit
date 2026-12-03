@@ -9,6 +9,9 @@
  * byte-for-byte the same flow as a hand-clicked one.
  */
 
+import * as vscode from "vscode";
+import { brand } from "./ids";
+import { isMemoryOperationInFlight } from "./memory-capture-state";
 import { withUserProgress } from "./progress-ops";
 import type { ProfilerStore as Store } from "./store";
 import type { MemoryIngestResult } from "./memory-dashboard-mapping";
@@ -35,6 +38,12 @@ export async function runMemoryScript(
   command: string,
   extraArgs: Record<string, unknown> = {},
 ): Promise<MemoryIngestResult | null> {
+  // One capture per process ([PROF-MEMORY-ONE-CAPTURE]): a click during an
+  // automatic or manual capture would otherwise send a second heap read.
+  if (isMemoryOperationInFlight()) {
+    void vscode.window.showInformationMessage(`${brand()}: A memory capture is already running. Try again when it finishes.`);
+    return null;
+  }
   return withUserProgress(
     memOpTitle(command),
     async (report) => {

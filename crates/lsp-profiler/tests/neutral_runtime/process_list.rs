@@ -166,4 +166,15 @@ async fn a_burst_of_process_lists_shares_one_enumeration_and_a_later_burst_reads
         2,
         "a later burst reads the OS again"
     );
+
+    // The shared list, its enumeration tasks and every joined request keep
+    // nothing of the runtime once the service is gone ([PROF-PROCESSES-SINGLE-FLIGHT]).
+    let released = Arc::downgrade(&runtime);
+    drop(runtime);
+    drop(service);
+    assert_eq!(
+        released.strong_count(),
+        0,
+        "the process list retains its runtime after teardown"
+    );
 }

@@ -63,4 +63,22 @@ async fn cpu_session_emits_progress_begin_and_end_on_stop_and_cancel() {
         .filter(|(k, t)| k == "end" && t == &sid2)
         .count();
     assert_eq!(ends_for_2, 1, "cancel_progress must emit progress_end once");
+
+    let started3 = call(
+        &svc,
+        methods::CPU_START,
+        json!({ "pid": child.pid(), "runtime": "scripted" }),
+    )
+    .await;
+    let sid3 = at(&started3, "/session_id")
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    svc.shutdown().await;
+    let ends_for_3 = recorder
+        .progress_lifecycle()
+        .into_iter()
+        .filter(|(k, t)| k == "end" && t == &sid3)
+        .count();
+    assert_eq!(ends_for_3, 1, "shutdown must emit progress_end once");
 }

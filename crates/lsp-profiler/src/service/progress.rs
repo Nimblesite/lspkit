@@ -128,3 +128,25 @@ impl ProfilerService {
         stopped
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn format_summary_includes_top_function_when_present() {
+        let with_top = ProfileProgress {
+            session_id: "s1".to_owned(),
+            sample_count: 42,
+            duration_secs: 1.5,
+            top_function: Some("hot::spin".to_owned()),
+        };
+        assert_eq!(format_summary(&with_top), "42 samples (1.5s) — hot::spin");
+
+        let without_top = ProfileProgress {
+            top_function: None,
+            ..with_top
+        };
+        assert_eq!(format_summary(&without_top), "42 samples (1.5s)");
+    }
+}

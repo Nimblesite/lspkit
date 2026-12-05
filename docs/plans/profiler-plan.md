@@ -10,10 +10,9 @@ Finished items are deleted, not ticked; `git log` holds the history. Last verifi
 
 - [ ] Positions become LSP `Location`s with zero-based lines [PROF-WIRE]. The wire still carries 1-based `file` + `line`; the UI library's adapter is the one place that reads them.
 - [ ] Diagnostics [PROF-DIAGNOSTICS]: wire the host-side `publishDiagnostics` merge [PROF-HOST-DIAGNOSTICS] onto `ProfilerService::{diagnostics_for, all_diagnostics}` and `ProfilerEvents::diagnostics_changed` (service-side store landed; results still carry diagnostics during transition).
-- [ ] Work-done progress [PROF-CPU-PROGRESS] replaces the `lspProfiler/cpu/progress` notification.
+- [ ] Work-done progress [PROF-CPU-PROGRESS]: `ProfilerEvents::progress_{begin,report,end}` and `ProfilerService::cancel_progress` landed; retire the transitional `lspProfiler/cpu/progress` notification once hosts migrate.
 - [ ] `ProfilerService::{inlay_hints, code_lenses, code_actions}` [PROF-LSP-HINTS], [PROF-LSP-LENSES], [PROF-LSP-ACTIONS]: service methods landed; wire hosts and migrate the UI's numeric line decorations to inlay hints [PROF-UI-HEATMAP].
 - [ ] `GcResult` reports real collection counts; `collected` is still 1/0 for "a collection was observed".
-- [ ] Host-boundary tests [PROF-TESTING] for diagnostics merging and progress begin/end, once those land.
 
 ## UI library [PROF-UI]
 

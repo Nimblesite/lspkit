@@ -9,16 +9,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use async_trait::async_trait;
 use serde_json::Value;
 use tracing::{debug, info};
 
-use crate::aggregate::HotspotConfig;
 use crate::annotations::AnnotationsStore;
-use crate::diagnostics::DiagnosticStyle;
 use crate::diagnostics_store::DiagnosticsStore;
 use crate::error::ProfilerError;
-use crate::memory::diagnostics::MemoryHotspotConfig;
 use crate::memory::session::{MemorySessionManager, MemorySettings};
 use crate::presets::{SamplingRequest, resolve};
 use crate::process_list::SharedProcessList;
@@ -33,6 +29,7 @@ use crate::wire::{
 use crate::{cooperative, process};
 
 mod codec;
+mod config;
 #[cfg(test)]
 mod lifetime_tests;
 #[cfg(test)]
@@ -43,56 +40,7 @@ mod progress;
 mod session_cap;
 
 use codec::{encode, params, pid_of};
-
-/// Delivers server-to-client notifications for the host's transport.
-#[async_trait]
-pub trait ProfilerEvents: Send + Sync + std::fmt::Debug {
-    /// Send notification `method` with `params`.
-    async fn notify(&self, method: &'static str, params: Value);
-
-    /// Called when the service's per-URI diagnostics changed ([PROF-DIAGNOSTICS]).
-    /// Hosts republish each named URI with their own diagnostics merged with
-    /// [`ProfilerService::diagnostics_for`] ([PROF-HOST-DIAGNOSTICS]).
-    async fn diagnostics_changed(&self, _uris: Vec<String>) {}
-
-    /// Request that the client open `uri` via `window/showDocument`
-    /// ([PROF-EXPORT]). Returns whether the client opened it.
-    ///
-    /// # Errors
-    ///
-    /// Returns a message when the host cannot deliver the request.
-    async fn show_document(&self, _uri: &str, _external: bool) -> Result<bool, String> {
-        Ok(false)
-    }
-}
-
-/// Tunables of a service.
-#[derive(Debug, Clone)]
-pub struct ProfilerConfig {
-    /// Diagnostic branding.
-    pub style: DiagnosticStyle,
-    /// CPU hotspot thresholds.
-    pub hotspots: HotspotConfig,
-    /// Memory hotspot thresholds.
-    pub memory_hotspots: MemoryHotspotConfig,
-    /// Directory for exported artifacts.
-    pub output_dir: PathBuf,
-    /// Maximum concurrent active CPU and memory sessions; `None` is unlimited
-    /// ([PROF-CPU-START]).
-    pub max_concurrent_sessions: Option<usize>,
-}
-
-impl Default for ProfilerConfig {
-    fn default() -> Self {
-        Self {
-            style: DiagnosticStyle::default(),
-            hotspots: HotspotConfig::default(),
-            memory_hotspots: MemoryHotspotConfig::default(),
-            output_dir: std::env::temp_dir().join("lsp-profiler"),
-            max_concurrent_sessions: None,
-        }
-    }
-}
+pub use config::{ProfilerConfig, ProfilerEvents};
 
 /// Shared service state, kept behind one reference for cheap request handlers.
 pub(crate) struct Inner {
@@ -112,6 +60,8 @@ pub(crate) struct Inner {
     pub(crate) diagnostics: DiagnosticsStore,
     /// Per-URI inlay hints, code lenses and code actions ([PROF-LSP]).
     pub(crate) annotations: AnnotationsStore,
+    /// Tracks active work-done progress tokens ([PROF-CPU-PROGRESS]).
+    progress: progress::ProgressTracker,
 }
 
 /// The profiler of one language server. Cheap to clone.
@@ -154,6 +104,7 @@ impl ProfilerService {
                 processes: SharedProcessList::default(),
                 diagnostics: DiagnosticsStore::default(),
                 annotations: AnnotationsStore::default(),
+                progress: progress::ProgressTracker::default(),
             }),
         }
     }
@@ -278,6 +229,10 @@ impl ProfilerService {
                 config.duration,
             )
             .await?;
+        self.inner
+            .progress
+            .begin(&self.inner, &started.session_id)
+            .await;
         self.spawn_progress(started.session_id.clone());
         Ok(started)
     }
@@ -322,6 +277,10 @@ impl ProfilerService {
         request: ProfileSessionParams,
     ) -> Result<ProfileReport, ProfilerError> {
         let recorded = self.inner.cpu.stop(&request.session_id).await?;
+        self.inner
+            .progress
+            .end(&self.inner, &request.session_id, None)
+            .await;
         let report = self.report(&recorded);
         self.record_cpu_annotations(&report);
         self.record_diagnostics(&report.session_id, &report.diagnostics)
@@ -406,6 +365,10 @@ impl ProfilerService {
             .unwrap_or(crate::presets::DEFAULT_SAMPLE_RATE);
         let sampler = cooperative::tail(PathBuf::from(request.sample_file)).await?;
         let started = self.inner.cpu.adopt(runtime, sampler, rate, None).await?;
+        self.inner
+            .progress
+            .begin(&self.inner, &started.session_id)
+            .await;
         self.spawn_progress(started.session_id.clone());
         Ok(started)
     }
@@ -414,6 +377,7 @@ impl ProfilerService {
     pub async fn shutdown(&self) {
         self.inner.cpu.stop_all().await;
         self.inner.memory.stop_all().await;
+        self.inner.progress.end_all(&self.inner).await;
         self.clear_all_diagnostics().await;
     }
 

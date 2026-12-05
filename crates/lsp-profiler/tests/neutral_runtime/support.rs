@@ -70,6 +70,8 @@ pub struct Recorder {
     diag_changes: Mutex<Vec<Vec<String>>>,
     /// Each `show_document(uri, external)` request.
     shown_docs: Mutex<Vec<(String, bool)>>,
+    /// Each work-done progress lifecycle event (`"begin"`, `"report"`, `"end"`).
+    progress_events: Mutex<Vec<(String, String)>>,
 }
 
 impl Recorder {
@@ -97,6 +99,14 @@ impl Recorder {
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
     }
+
+    /// Every `(kind, token)` work-done progress event recorded so far.
+    pub fn progress_lifecycle(&self) -> Vec<(String, String)> {
+        self.progress_events
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
 }
 
 #[async_trait]
@@ -120,6 +130,27 @@ impl ProfilerEvents for Recorder {
             .unwrap_or_else(PoisonError::into_inner)
             .push((uri.to_owned(), external));
         Ok(true)
+    }
+
+    async fn progress_begin(&self, token: &str, _title: &str, _cancellable: bool) {
+        self.progress_events
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(("begin".to_owned(), token.to_owned()));
+    }
+
+    async fn progress_report(&self, token: &str, _message: &str) {
+        self.progress_events
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(("report".to_owned(), token.to_owned()));
+    }
+
+    async fn progress_end(&self, token: &str, _message: Option<&str>) {
+        self.progress_events
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(("end".to_owned(), token.to_owned()));
     }
 }
 

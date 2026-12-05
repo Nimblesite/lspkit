@@ -13,7 +13,7 @@ use async_trait::async_trait;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use tracing::{debug, info, warn};
+use tracing::{debug, info};
 
 use crate::aggregate::HotspotConfig;
 use crate::diagnostics::DiagnosticStyle;
@@ -127,16 +127,14 @@ fn pid_of(pid: i64) -> Result<u32, ProfilerError> {
 }
 
 impl ProfilerService {
-    /// A service over `runtimes`. Creates the output directory.
+    /// A service over `runtimes`. Output directories are created on demand when
+    /// artifacts are written.
     #[must_use]
     pub fn new(
         runtimes: Vec<Arc<dyn Runtime>>,
         config: ProfilerConfig,
         events: Arc<dyn ProfilerEvents>,
     ) -> Self {
-        if let Err(error) = std::fs::create_dir_all(&config.output_dir) {
-            warn!(%error, "cannot create the profiler output directory");
-        }
         let memory = MemorySessionManager::new(MemorySettings {
             style: config.style.clone(),
             hotspots: config.memory_hotspots.clone(),

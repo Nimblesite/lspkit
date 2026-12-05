@@ -80,6 +80,10 @@ pub fn artifact_path(output_dir: &Path, session_id: &str, extension: &str) -> Pa
 ///
 /// Returns a message when the write fails.
 pub fn write_artifact(path: &Path, contents: &[u8]) -> Result<PathBuf, String> {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent)
+            .map_err(|err| format!("Failed to create {}: {err}", parent.display()))?;
+    }
     std::fs::write(path, contents)
         .map_err(|err| format!("Failed to write {}: {err}", path.display()))?;
     prune_kind(path);

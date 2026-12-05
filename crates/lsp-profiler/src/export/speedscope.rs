@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use super::{ExportMeta, artifact_path, sorted_threads, validate_exportable, write_artifact};
+use super::{ExportMeta, sorted_threads, validate_exportable, write_json_artifact};
 use crate::aggregate::ProfileData;
 
 /// Top-level speedscope document consumed directly by the profile viewer.
@@ -83,11 +83,12 @@ pub fn export(
     output_dir: &Path,
 ) -> Result<PathBuf, String> {
     validate_exportable(data)?;
-    let json = serde_json::to_string(&build(data, meta))
-        .map_err(|err| format!("Failed to serialize speedscope JSON: {err}"))?;
-    write_artifact(
-        &artifact_path(output_dir, meta.session_id, "speedscope.json"),
-        json.as_bytes(),
+    write_json_artifact(
+        output_dir,
+        meta.session_id,
+        "speedscope.json",
+        "speedscope JSON",
+        &build(data, meta),
     )
 }
 

@@ -82,10 +82,13 @@ pub fn build(snapshot: &HeapSnapshot) -> Value {
 ///
 /// Returns a message when serialisation or the write fails.
 pub fn export(snapshot: &HeapSnapshot, output_dir: &Path) -> Result<std::path::PathBuf, String> {
-    let json = serde_json::to_string(&build(snapshot))
-        .map_err(|err| format!("Failed to serialize heapprofile: {err}"))?;
-    let path = crate::export::artifact_path(output_dir, &snapshot.snapshot_id, "heapprofile");
-    crate::export::write_artifact(&path, json.as_bytes())
+    crate::export::write_json_artifact(
+        output_dir,
+        &snapshot.snapshot_id,
+        "heapprofile",
+        "heapprofile",
+        &build(snapshot),
+    )
 }
 
 /// Insert a site's path; returns the leaf's arena index.

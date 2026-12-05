@@ -90,6 +90,26 @@ pub fn write_artifact(path: &Path, contents: &[u8]) -> Result<PathBuf, String> {
     Ok(path.to_path_buf())
 }
 
+/// Serialize `value` as JSON and write it as an artifact under `output_dir`.
+///
+/// # Errors
+///
+/// Returns a message when serialization or writing fails.
+pub(crate) fn write_json_artifact<T: serde::Serialize>(
+    output_dir: &Path,
+    session_id: &str,
+    extension: &str,
+    label: &str,
+    value: &T,
+) -> Result<PathBuf, String> {
+    let json = serde_json::to_string(value)
+        .map_err(|err| format!("Failed to serialize {label}: {err}"))?;
+    write_artifact(
+        &artifact_path(output_dir, session_id, extension),
+        json.as_bytes(),
+    )
+}
+
 /// Remove the oldest profiler artifacts sharing `written`'s extension beyond
 /// [`MAX_ARTIFACTS_PER_KIND`]; files the profiler did not write stay.
 /// [PROF-EXPORT]

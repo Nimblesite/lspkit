@@ -101,6 +101,8 @@ suite("dap-client request wrappers", () => {
     assert.strictEqual(watch.result, "watch:x");
     const repl = await evaluate(session, { expression: "y", frameId: 10, context: "repl" });
     assert.strictEqual(repl.result, "repl:y");
+    const malformed = await evaluate(new FakeSession(() => "not-an-object"), { expression: "z", frameId: 10 });
+    assert.deepStrictEqual(malformed, { result: "", variablesReference: 0 });
   });
 
   test("step/continue wrappers issue the right DAP command", async () => {

@@ -48,7 +48,10 @@ suite("installUiStubs", () => {
     const window = fakeWindow();
     const stubs = installUiStubs(window);
     await window.showInformationMessage(undefined);
-    assert.deepStrictEqual(stubs.log.infoMessages, [""]);
+    await window.showInformationMessage(42);
+    await window.showInformationMessage(true);
+    await window.showInformationMessage(9n);
+    assert.deepStrictEqual(stubs.log.infoMessages, ["", "42", "true", "9"]);
   });
 
   test("restore puts the original methods back", async () => {

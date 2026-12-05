@@ -118,6 +118,7 @@ impl ProfilerService {
             .await?;
         if matches!(step, MemoryStep::Completed { .. }) {
             self.inner.memory.close(session_id).await;
+            self.clear_diagnostics(session_id).await;
         }
         Ok(step)
     }
@@ -152,11 +153,14 @@ impl ProfilerService {
         &self,
         request: MemoryIngestParams,
     ) -> Result<MemoryResult, ProfilerError> {
-        Ok(self
+        let result = self
             .inner
             .memory
             .ingest(&request.memory_session_id, &request.output)
-            .await?)
+            .await?;
+        self.record_diagnostics(&result.memory_session_id, &result.diagnostics)
+            .await;
+        Ok(result)
     }
 
     /// Convert runtime instructions into evaluation or a scored completed result.
@@ -173,9 +177,12 @@ impl ProfilerService {
                 script,
                 output_marker,
             },
-            MemoryAction::Payload(payload) => MemoryStep::Completed {
-                result: self.inner.memory.apply(session_id, payload).await?,
-            },
+            MemoryAction::Payload(payload) => {
+                let result = self.inner.memory.apply(session_id, payload).await?;
+                self.record_diagnostics(&result.memory_session_id, &result.diagnostics)
+                    .await;
+                MemoryStep::Completed { result }
+            }
         })
     }
 

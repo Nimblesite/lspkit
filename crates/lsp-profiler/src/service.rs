@@ -17,6 +17,7 @@ use tracing::{debug, info};
 
 use crate::aggregate::HotspotConfig;
 use crate::diagnostics::DiagnosticStyle;
+use crate::diagnostics_store::DiagnosticsStore;
 use crate::error::ProfilerError;
 use crate::memory::diagnostics::MemoryHotspotConfig;
 use crate::memory::session::{MemorySessionManager, MemorySettings};
@@ -45,6 +46,11 @@ mod session_cap;
 pub trait ProfilerEvents: Send + Sync + std::fmt::Debug {
     /// Send notification `method` with `params`.
     async fn notify(&self, method: &'static str, params: Value);
+
+    /// Called when the service's per-URI diagnostics changed ([PROF-DIAGNOSTICS]).
+    /// Hosts republish each named URI with their own diagnostics merged with
+    /// [`ProfilerService::diagnostics_for`] ([PROF-HOST-DIAGNOSTICS]).
+    async fn diagnostics_changed(&self, _uris: Vec<String>) {}
 }
 
 /// Tunables of a service.
@@ -76,7 +82,7 @@ impl Default for ProfilerConfig {
 }
 
 /// Shared service state, kept behind one reference for cheap request handlers.
-struct Inner {
+pub(crate) struct Inner {
     /// Runtime plugins available for process classification and profiling.
     runtimes: Vec<Arc<dyn Runtime>>,
     /// CPU recording lifecycle shared with background progress tasks.
@@ -86,16 +92,18 @@ struct Inner {
     /// Diagnostic, threshold, and artifact-output settings for all requests.
     config: ProfilerConfig,
     /// Host transport used to publish asynchronous profiler notifications.
-    events: Arc<dyn ProfilerEvents>,
+    pub(crate) events: Arc<dyn ProfilerEvents>,
     /// Joins concurrent process-list requests onto one enumeration.
     processes: SharedProcessList,
+    /// Per-URI profiler diagnostics kept for host publication ([PROF-DIAGNOSTICS]).
+    pub(crate) diagnostics: DiagnosticsStore,
 }
 
 /// The profiler of one language server. Cheap to clone.
 #[derive(Clone)]
 pub struct ProfilerService {
     /// Shared state allowing clones to serve requests and progress concurrently.
-    inner: Arc<Inner>,
+    pub(crate) inner: Arc<Inner>,
 }
 
 impl std::fmt::Debug for ProfilerService {
@@ -153,6 +161,7 @@ impl ProfilerService {
                 config,
                 events,
                 processes: SharedProcessList::default(),
+                diagnostics: DiagnosticsStore::default(),
             }),
         }
     }
@@ -320,7 +329,10 @@ impl ProfilerService {
         request: ProfileSessionParams,
     ) -> Result<ProfileReport, ProfilerError> {
         let recorded = self.inner.cpu.stop(&request.session_id).await?;
-        Ok(self.report(&recorded))
+        let report = self.report(&recorded);
+        self.record_diagnostics(&report.session_id, &report.diagnostics)
+            .await;
+        Ok(report)
     }
 
     /// Report a CPU session without stopping it. Implements [PROF-CPU-SNAPSHOT].
@@ -333,7 +345,10 @@ impl ProfilerService {
         request: ProfileSessionParams,
     ) -> Result<ProfileReport, ProfilerError> {
         let recorded = self.inner.cpu.snapshot(&request.session_id).await?;
-        Ok(self.report(&recorded))
+        let report = self.report(&recorded);
+        self.record_diagnostics(&report.session_id, &report.diagnostics)
+            .await;
+        Ok(report)
     }
 
     /// Aggregate exports, hotspots, and diagnostics for a completed recording.
@@ -404,6 +419,7 @@ impl ProfilerService {
     pub async fn shutdown(&self) {
         self.inner.cpu.stop_all().await;
         self.inner.memory.stop_all().await;
+        self.clear_all_diagnostics().await;
     }
 
     /// Publish periodic live CPU progress until the session leaves the manager.

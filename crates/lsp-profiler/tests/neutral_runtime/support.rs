@@ -61,26 +61,47 @@ fn idle_command() -> Command {
     }
 }
 
-/// Every notification the service sent, in order.
+/// Every notification and diagnostics change the service sent, in order.
 #[derive(Debug, Default)]
-pub struct Recorder(Mutex<Vec<(String, Value)>>);
+pub struct Recorder {
+    /// Raw `(method, params)` notifications.
+    events: Mutex<Vec<(String, Value)>>,
+    /// Each `diagnostics_changed` URI batch.
+    diag_changes: Mutex<Vec<Vec<String>>>,
+}
 
 impl Recorder {
     /// The params of every `method` notification so far.
     pub fn sent(&self, method: &str) -> Vec<Value> {
-        let sent = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let sent = self.events.lock().unwrap_or_else(PoisonError::into_inner);
         sent.iter()
             .filter(|(m, _)| m == method)
             .map(|(_, p)| p.clone())
             .collect()
+    }
+
+    /// Every `diagnostics_changed` URI batch recorded so far.
+    pub fn diagnostics_changes(&self) -> Vec<Vec<String>> {
+        self.diag_changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 }
 
 #[async_trait]
 impl ProfilerEvents for Recorder {
     async fn notify(&self, method: &'static str, params: Value) {
-        let mut sent = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut sent = self.events.lock().unwrap_or_else(PoisonError::into_inner);
         sent.push((method.to_owned(), params));
+    }
+
+    async fn diagnostics_changed(&self, uris: Vec<String>) {
+        let mut changes = self
+            .diag_changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        changes.push(uris);
     }
 }
 

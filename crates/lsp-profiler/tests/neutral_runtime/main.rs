@@ -8,6 +8,7 @@
 //! over its wire methods exactly as a language server host drives it.
 
 mod cpu;
+mod diagnostics_store;
 mod footprint;
 mod memory;
 mod memory_capture;

@@ -15,6 +15,7 @@ pub mod clock;
 pub mod commands;
 pub mod cooperative;
 pub mod diagnostics;
+mod diagnostics_store;
 pub mod error;
 pub mod export;
 pub mod footprint;

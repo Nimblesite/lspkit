@@ -13,11 +13,9 @@ use super::{MAX_SESSIONS, MemorySessionManager, MemorySettings};
 use crate::diagnostics::DiagnosticStyle;
 use crate::memory::diagnostics::MemoryHotspotConfig;
 use crate::memory::{MemoryAction, MemoryError, MemoryPayload};
-use crate::runtime::{
-    Classification, CpuBackend, FrameFilter, KeepAllFrames, MemoryBackend, MemoryContext,
-    ProcessCandidate, Runtime, TypeQuery,
-};
-use crate::wire::{MemoryCapabilities, MemoryMode};
+use crate::runtime::{MemoryBackend, MemoryContext, Runtime, TypeQuery};
+use crate::test_stubs::{StubRuntime, ack, direct_caps};
+use crate::wire::MemoryCapabilities;
 
 /// Runtime identity.
 const RUNTIME_ID: &str = "holding";
@@ -43,21 +41,10 @@ impl Holding {
     }
 }
 
-/// The answer to every step.
-const fn ack() -> MemoryAction {
-    MemoryAction::Payload(MemoryPayload::Ack)
-}
-
 #[async_trait]
 impl MemoryBackend for Holding {
     fn capabilities(&self) -> MemoryCapabilities {
-        MemoryCapabilities {
-            mode: MemoryMode::Direct,
-            allocation_sites: false,
-            references: false,
-            objects_by_type: false,
-            gc_collect: false,
-        }
+        direct_caps()
     }
     async fn start(&self, context: &MemoryContext) -> Result<MemoryAction, MemoryError> {
         drop(self.lock().insert(context.session_id.clone(), Arc::new(())));
@@ -99,34 +86,6 @@ impl MemoryBackend for Holding {
     }
 }
 
-/// A runtime exposing only the [`Holding`] backend.
-#[derive(Debug, Default)]
-struct HoldingRuntime {
-    /// The memory backend.
-    backend: Holding,
-}
-
-impl Runtime for HoldingRuntime {
-    fn id(&self) -> &'static str {
-        RUNTIME_ID
-    }
-    fn display_name(&self) -> &'static str {
-        RUNTIME_ID
-    }
-    fn classify(&self, _candidates: &[ProcessCandidate]) -> Vec<(usize, Classification)> {
-        Vec::new()
-    }
-    fn frame_filter(&self) -> &dyn FrameFilter {
-        &KeepAllFrames
-    }
-    fn cpu(&self) -> Option<&dyn CpuBackend> {
-        None
-    }
-    fn memory(&self) -> Option<&dyn MemoryBackend> {
-        Some(&self.backend)
-    }
-}
-
 /// A manager with default scoring.
 fn manager() -> MemorySessionManager {
     MemorySessionManager::new(MemorySettings {
@@ -139,23 +98,18 @@ fn manager() -> MemorySessionManager {
 /// Open and start `count` sessions as the service does; returns their markers.
 async fn start_sessions(
     manager: &MemorySessionManager,
-    runtime: &Arc<HoldingRuntime>,
+    backend: &Arc<Holding>,
+    runtime: &Arc<dyn Runtime>,
     count: usize,
 ) -> Result<Vec<Weak<()>>, String> {
     let mut markers = Vec::with_capacity(count);
     for _ in 0..count {
-        let shared: Arc<dyn Runtime> = Arc::<HoldingRuntime>::clone(runtime);
-        let context = manager.open(shared, std::process::id(), None).await;
-        drop(
-            runtime
-                .backend
-                .start(&context)
-                .await
-                .map_err(|e| e.to_string())?,
-        );
+        let context = manager
+            .open(Arc::clone(runtime), std::process::id(), None)
+            .await;
+        drop(backend.start(&context).await.map_err(|e| e.to_string())?);
         markers.push(
-            runtime
-                .backend
+            backend
                 .marker(&context.session_id)
                 .ok_or("the backend did not record the session")?,
         );
@@ -171,11 +125,22 @@ fn alive(markers: &[Weak<()>]) -> usize {
         .count()
 }
 
+/// Build a [`Holding`] backend and its stub runtime.
+fn holding_pair() -> (Arc<Holding>, Arc<dyn Runtime>) {
+    let backend = Arc::new(Holding::default());
+    let runtime: Arc<dyn Runtime> = Arc::new(StubRuntime::with_memory(
+        RUNTIME_ID,
+        None,
+        Arc::<Holding>::clone(&backend),
+    ));
+    (backend, runtime)
+}
+
 #[tokio::test]
 async fn an_evicted_memory_session_is_stopped_in_its_backend() -> Result<(), String> {
     let manager = manager();
-    let runtime = Arc::new(HoldingRuntime::default());
-    let markers = start_sessions(&manager, &runtime, MAX_SESSIONS + 1).await?;
+    let (backend, runtime) = holding_pair();
+    let markers = start_sessions(&manager, &backend, &runtime, MAX_SESSIONS + 1).await?;
     let held = alive(&markers);
     if held != MAX_SESSIONS {
         return Err(format!(
@@ -188,8 +153,8 @@ async fn an_evicted_memory_session_is_stopped_in_its_backend() -> Result<(), Str
 #[tokio::test]
 async fn stopping_every_memory_session_releases_every_backend_session() -> Result<(), String> {
     let manager = manager();
-    let runtime = Arc::new(HoldingRuntime::default());
-    let markers = start_sessions(&manager, &runtime, SHUTDOWN_SESSIONS).await?;
+    let (backend, runtime) = holding_pair();
+    let markers = start_sessions(&manager, &backend, &runtime, SHUTDOWN_SESSIONS).await?;
     manager.stop_all().await;
     let held = alive(&markers);
     if held != 0 {

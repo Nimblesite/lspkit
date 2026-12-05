@@ -28,6 +28,8 @@ pub mod runtime;
 pub mod sampler;
 pub mod service;
 pub mod session;
+#[cfg(test)]
+mod test_stubs;
 /// Wire models and method names, generated from `docs/models/profiler.td`.
 #[expect(
     clippy::struct_excessive_bools,

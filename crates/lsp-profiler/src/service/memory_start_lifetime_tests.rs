@@ -10,14 +10,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
-use super::{ProfilerConfig, ProfilerEvents, ProfilerService};
+use super::{ProfilerEvents, ProfilerService};
 use crate::error::ProfilerError;
 use crate::memory::{MemoryAction, MemoryError, MemoryPayload};
-use crate::runtime::{
-    Classification, CpuBackend, FrameFilter, KeepAllFrames, MemoryBackend, MemoryContext,
-    ProcessCandidate, Runtime, TypeQuery,
-};
-use crate::wire::{MemoryCapabilities, MemoryMode, methods};
+use crate::runtime::{MemoryBackend, MemoryContext, Runtime, TypeQuery};
+use crate::test_stubs::{Discard, StubRuntime, ack, direct_caps, temp_config};
+use crate::wire::{MemoryCapabilities, methods};
 
 /// Runtime identity.
 const RUNTIME_ID: &str = "refusing";
@@ -62,21 +60,10 @@ fn lock(list: &Mutex<Vec<String>>) -> MutexGuard<'_, Vec<String>> {
     list.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The answer to every successful step.
-const fn ack() -> MemoryAction {
-    MemoryAction::Payload(MemoryPayload::Ack)
-}
-
 #[async_trait]
 impl MemoryBackend for Refusing {
     fn capabilities(&self) -> MemoryCapabilities {
-        MemoryCapabilities {
-            mode: MemoryMode::Direct,
-            allocation_sites: false,
-            references: false,
-            objects_by_type: false,
-            gc_collect: false,
-        }
+        direct_caps()
     }
     async fn start(&self, context: &MemoryContext) -> Result<MemoryAction, MemoryError> {
         Self::push(&self.started, &context.session_id);
@@ -116,50 +103,6 @@ impl MemoryBackend for Refusing {
     ) -> Result<MemoryPayload, MemoryError> {
         Ok(MemoryPayload::Ack)
     }
-}
-
-/// A runtime exposing only the [`Refusing`] backend.
-#[derive(Debug)]
-struct RefusingRuntime {
-    /// The process this runtime claims, so `memory/start` resolves to it.
-    pid: u32,
-    /// The memory backend.
-    backend: Refusing,
-}
-
-impl Runtime for RefusingRuntime {
-    fn id(&self) -> &'static str {
-        RUNTIME_ID
-    }
-    fn display_name(&self) -> &'static str {
-        RUNTIME_ID
-    }
-    fn classify(&self, candidates: &[ProcessCandidate]) -> Vec<(usize, Classification)> {
-        candidates
-            .iter()
-            .position(|candidate| candidate.pid == self.pid)
-            .map(|index| (index, Classification::default()))
-            .into_iter()
-            .collect()
-    }
-    fn frame_filter(&self) -> &dyn FrameFilter {
-        &KeepAllFrames
-    }
-    fn cpu(&self) -> Option<&dyn CpuBackend> {
-        None
-    }
-    fn memory(&self) -> Option<&dyn MemoryBackend> {
-        Some(&self.backend)
-    }
-}
-
-/// Events sink that discards notifications.
-#[derive(Debug)]
-struct Discard;
-
-#[async_trait]
-impl ProfilerEvents for Discard {
-    async fn notify(&self, _method: &'static str, _params: Value) {}
 }
 
 /// A spawned idle process, killed when the test ends. The process table excludes
@@ -207,30 +150,27 @@ fn start_params(pid: u32) -> Value {
 }
 
 /// A service whose only runtime is `runtime`.
-fn service(runtime: Arc<RefusingRuntime>) -> ProfilerService {
-    let plugin: Arc<dyn Runtime> = runtime;
+fn service(runtime: Arc<dyn Runtime>) -> ProfilerService {
     let events: Arc<dyn ProfilerEvents> = Arc::new(Discard);
-    let config = ProfilerConfig {
-        output_dir: std::env::temp_dir().join(OUTPUT_DIR),
-        ..ProfilerConfig::default()
-    };
-    ProfilerService::new(vec![plugin], config, events)
+    ProfilerService::new(vec![runtime], temp_config(OUTPUT_DIR), events)
 }
 
 #[tokio::test]
 async fn a_failed_memory_start_releases_the_session_it_opened() -> Result<(), String> {
     let tracked = child()?;
     let pid = tracked.0.id();
-    let runtime = Arc::new(RefusingRuntime {
-        pid,
-        backend: Refusing::default(),
-    });
+    let backend = Arc::new(Refusing::default());
+    let runtime: Arc<dyn Runtime> = Arc::new(StubRuntime::with_memory(
+        RUNTIME_ID,
+        Some(pid),
+        Arc::<Refusing>::clone(&backend),
+    ));
     let service = service(Arc::clone(&runtime));
     let baseline = Arc::strong_count(&runtime);
     for _ in 0..ATTEMPTS {
         refuse_once(&service, pid).await?;
     }
-    check_backend(&runtime)?;
+    check_backend(&backend)?;
     check_manager(&runtime, baseline)
 }
 
@@ -248,9 +188,9 @@ async fn refuse_once(service: &ProfilerService, pid: u32) -> Result<(), String> 
 }
 
 /// Every attempted start must have reached the backend's `stop`.
-fn check_backend(runtime: &Arc<RefusingRuntime>) -> Result<(), String> {
-    let started = runtime.backend.starts();
-    let stopped = runtime.backend.stops();
+fn check_backend(backend: &Refusing) -> Result<(), String> {
+    let started = backend.starts();
+    let stopped = backend.stops();
     if started.len() != ATTEMPTS {
         return Err(format!(
             "{} of {ATTEMPTS} starts reached the backend",
@@ -270,7 +210,7 @@ fn check_backend(runtime: &Arc<RefusingRuntime>) -> Result<(), String> {
 /// Every open session holds a clone of its runtime, so while the service is
 /// alive the runtime's strong count is back at its pre-start baseline only if
 /// the manager kept no session from the failed starts.
-fn check_manager(runtime: &Arc<RefusingRuntime>, baseline: usize) -> Result<(), String> {
+fn check_manager(runtime: &Arc<dyn Runtime>, baseline: usize) -> Result<(), String> {
     let retained = Arc::strong_count(runtime).saturating_sub(baseline);
     if retained != 0 {
         return Err(format!(

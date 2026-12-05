@@ -9,16 +9,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use async_trait::async_trait;
-use serde::Serialize;
-use serde::de::DeserializeOwned;
 use serde_json::Value;
-use tracing::{debug, info, warn};
+use tracing::{debug, info};
 
-use crate::aggregate::HotspotConfig;
-use crate::diagnostics::DiagnosticStyle;
+use crate::annotations::AnnotationsStore;
+use crate::diagnostics_store::DiagnosticsStore;
 use crate::error::ProfilerError;
-use crate::memory::diagnostics::MemoryHotspotConfig;
 use crate::memory::session::{MemorySessionManager, MemorySettings};
 use crate::presets::{SamplingRequest, resolve};
 use crate::process_list::SharedProcessList;
@@ -32,46 +28,22 @@ use crate::wire::{
 };
 use crate::{cooperative, process};
 
+mod codec;
+mod config;
 #[cfg(test)]
 mod lifetime_tests;
 #[cfg(test)]
 mod memory_start_lifetime_tests;
 mod memory_steps;
+mod open_artifact;
 mod progress;
+mod session_cap;
 
-/// Delivers server-to-client notifications for the host's transport.
-#[async_trait]
-pub trait ProfilerEvents: Send + Sync + std::fmt::Debug {
-    /// Send notification `method` with `params`.
-    async fn notify(&self, method: &'static str, params: Value);
-}
-
-/// Tunables of a service.
-#[derive(Debug, Clone)]
-pub struct ProfilerConfig {
-    /// Diagnostic branding.
-    pub style: DiagnosticStyle,
-    /// CPU hotspot thresholds.
-    pub hotspots: HotspotConfig,
-    /// Memory hotspot thresholds.
-    pub memory_hotspots: MemoryHotspotConfig,
-    /// Directory for exported artifacts.
-    pub output_dir: PathBuf,
-}
-
-impl Default for ProfilerConfig {
-    fn default() -> Self {
-        Self {
-            style: DiagnosticStyle::default(),
-            hotspots: HotspotConfig::default(),
-            memory_hotspots: MemoryHotspotConfig::default(),
-            output_dir: std::env::temp_dir().join("lsp-profiler"),
-        }
-    }
-}
+use codec::{encode, params, pid_of};
+pub use config::{ProfilerConfig, ProfilerEvents};
 
 /// Shared service state, kept behind one reference for cheap request handlers.
-struct Inner {
+pub(crate) struct Inner {
     /// Runtime plugins available for process classification and profiling.
     runtimes: Vec<Arc<dyn Runtime>>,
     /// CPU recording lifecycle shared with background progress tasks.
@@ -79,18 +51,24 @@ struct Inner {
     /// Memory tracking lifecycle and cross-snapshot scoring state.
     memory: MemorySessionManager,
     /// Diagnostic, threshold, and artifact-output settings for all requests.
-    config: ProfilerConfig,
+    pub(crate) config: ProfilerConfig,
     /// Host transport used to publish asynchronous profiler notifications.
-    events: Arc<dyn ProfilerEvents>,
+    pub(crate) events: Arc<dyn ProfilerEvents>,
     /// Joins concurrent process-list requests onto one enumeration.
     processes: SharedProcessList,
+    /// Per-URI profiler diagnostics kept for host publication ([PROF-DIAGNOSTICS]).
+    pub(crate) diagnostics: DiagnosticsStore,
+    /// Per-URI inlay hints, code lenses and code actions ([PROF-LSP]).
+    pub(crate) annotations: AnnotationsStore,
+    /// Tracks active work-done progress tokens ([PROF-CPU-PROGRESS]).
+    progress: progress::ProgressTracker,
 }
 
 /// The profiler of one language server. Cheap to clone.
 #[derive(Clone)]
 pub struct ProfilerService {
     /// Shared state allowing clones to serve requests and progress concurrently.
-    inner: Arc<Inner>,
+    pub(crate) inner: Arc<Inner>,
 }
 
 impl std::fmt::Debug for ProfilerService {
@@ -102,41 +80,15 @@ impl std::fmt::Debug for ProfilerService {
     }
 }
 
-/// Decode request parameters, treating `null` as an empty object.
-fn params<T: DeserializeOwned>(value: Value) -> Result<T, ProfilerError> {
-    let value = if value.is_null() {
-        Value::Object(serde_json::Map::new())
-    } else {
-        value
-    };
-    serde_json::from_value(value).map_err(|err| ProfilerError::InvalidParams(err.to_string()))
-}
-
-/// Encode a result.
-fn encode<T: Serialize>(value: &T) -> Result<Value, ProfilerError> {
-    serde_json::to_value(value)
-        .map_err(|err| ProfilerError::Other(format!("cannot encode result: {err}")))
-}
-
-/// A wire PID as `u32`.
-fn pid_of(pid: i64) -> Result<u32, ProfilerError> {
-    u32::try_from(pid)
-        .ok()
-        .filter(|p| *p > 0)
-        .ok_or_else(|| ProfilerError::InvalidParams(format!("invalid pid {pid}")))
-}
-
 impl ProfilerService {
-    /// A service over `runtimes`. Creates the output directory.
+    /// A service over `runtimes`. Output directories are created on demand when
+    /// artifacts are written.
     #[must_use]
     pub fn new(
         runtimes: Vec<Arc<dyn Runtime>>,
         config: ProfilerConfig,
         events: Arc<dyn ProfilerEvents>,
     ) -> Self {
-        if let Err(error) = std::fs::create_dir_all(&config.output_dir) {
-            warn!(%error, "cannot create the profiler output directory");
-        }
         let memory = MemorySessionManager::new(MemorySettings {
             style: config.style.clone(),
             hotspots: config.memory_hotspots.clone(),
@@ -150,6 +102,9 @@ impl ProfilerService {
                 config,
                 events,
                 processes: SharedProcessList::default(),
+                diagnostics: DiagnosticsStore::default(),
+                annotations: AnnotationsStore::default(),
+                progress: progress::ProgressTracker::default(),
             }),
         }
     }
@@ -186,6 +141,7 @@ impl ProfilerService {
             methods::MEMORY_REFERENCES | methods::MEMORY_OBJECTS_BY_TYPE => {
                 encode(&self.memory_type_step(method, params(raw)?).await?)
             }
+            methods::OPEN_ARTIFACT => encode(&self.open_artifact(params(raw)?).await?),
             other => encode(&self.memory_step(other, params(raw)?).await?),
         }
     }
@@ -261,6 +217,7 @@ impl ProfilerService {
         .map_err(ProfilerError::InvalidParams)?;
         let runtime = self.cpu_runtime(request.runtime.as_deref(), pid).await?;
         self.inner.cpu.ensure_free(pid).await?;
+        self.enforce_session_cap().await?;
         let sampler = self.attach(runtime.as_ref(), &config).await?;
         let started = self
             .inner
@@ -272,6 +229,10 @@ impl ProfilerService {
                 config.duration,
             )
             .await?;
+        self.inner
+            .progress
+            .begin(&self.inner, &started.session_id)
+            .await;
         self.spawn_progress(started.session_id.clone());
         Ok(started)
     }
@@ -316,7 +277,15 @@ impl ProfilerService {
         request: ProfileSessionParams,
     ) -> Result<ProfileReport, ProfilerError> {
         let recorded = self.inner.cpu.stop(&request.session_id).await?;
-        Ok(self.report(&recorded))
+        self.inner
+            .progress
+            .end(&self.inner, &request.session_id, None)
+            .await;
+        let report = self.report(&recorded);
+        self.record_cpu_annotations(&report);
+        self.record_diagnostics(&report.session_id, &report.diagnostics)
+            .await;
+        Ok(report)
     }
 
     /// Report a CPU session without stopping it. Implements [PROF-CPU-SNAPSHOT].
@@ -329,7 +298,11 @@ impl ProfilerService {
         request: ProfileSessionParams,
     ) -> Result<ProfileReport, ProfilerError> {
         let recorded = self.inner.cpu.snapshot(&request.session_id).await?;
-        Ok(self.report(&recorded))
+        let report = self.report(&recorded);
+        self.record_cpu_annotations(&report);
+        self.record_diagnostics(&report.session_id, &report.diagnostics)
+            .await;
+        Ok(report)
     }
 
     /// Aggregate exports, hotspots, and diagnostics for a completed recording.
@@ -385,12 +358,17 @@ impl ProfilerService {
         request: CooperativeAttachParams,
     ) -> Result<StartProfileResult, ProfilerError> {
         let runtime = self.runtime_by_id(&request.runtime)?;
+        self.enforce_session_cap().await?;
         let rate = request
             .sample_rate
             .and_then(|r| u64::try_from(r).ok())
             .unwrap_or(crate::presets::DEFAULT_SAMPLE_RATE);
         let sampler = cooperative::tail(PathBuf::from(request.sample_file)).await?;
         let started = self.inner.cpu.adopt(runtime, sampler, rate, None).await?;
+        self.inner
+            .progress
+            .begin(&self.inner, &started.session_id)
+            .await;
         self.spawn_progress(started.session_id.clone());
         Ok(started)
     }
@@ -399,6 +377,8 @@ impl ProfilerService {
     pub async fn shutdown(&self) {
         self.inner.cpu.stop_all().await;
         self.inner.memory.stop_all().await;
+        self.inner.progress.end_all(&self.inner).await;
+        self.clear_all_diagnostics().await;
     }
 
     /// Publish periodic live CPU progress until the session leaves the manager.

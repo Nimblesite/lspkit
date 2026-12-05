@@ -11,10 +11,12 @@
 //! The wire types in [`wire`] are generated from `docs/models/profiler.td`.
 
 pub mod aggregate;
+mod annotations;
 pub mod clock;
 pub mod commands;
 pub mod cooperative;
 pub mod diagnostics;
+mod diagnostics_store;
 pub mod error;
 pub mod export;
 pub mod footprint;
@@ -28,6 +30,8 @@ pub mod runtime;
 pub mod sampler;
 pub mod service;
 pub mod session;
+#[cfg(test)]
+mod test_stubs;
 /// Wire models and method names, generated from `docs/models/profiler.td`.
 #[expect(
     clippy::struct_excessive_bools,

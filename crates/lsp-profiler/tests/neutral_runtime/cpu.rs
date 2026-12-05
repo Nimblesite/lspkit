@@ -235,6 +235,27 @@ fn assert_report(report: &Value, session: &str) {
     }
 }
 
+/// Poll `cpu.list` until `session` is no longer active.
+async fn wait_until_ended(service: &ProfilerService, session: &str) {
+    let waited = tokio::time::timeout(GUARD, async {
+        loop {
+            let listed = call(service, methods::CPU_LIST, Value::Null).await;
+            let active = at(&listed, "/sessions")
+                .as_array()
+                .is_some_and(|rows| rows.iter().any(|row| at(row, "/session_id") == session));
+            if !active {
+                return;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    assert!(
+        waited.is_ok(),
+        "session {session} must end after its duration"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_duration_ends_sampling_and_the_report_still_answers() {
     let child = Child::spawn().expect("spawn an idle child");
@@ -248,6 +269,7 @@ async fn a_duration_ends_sampling_and_the_report_still_answers() {
         .to_owned();
     let first = sampled(&service, &session).await;
     assert!(at(&first, "/duration_secs").as_f64().is_some(), "{first}");
+    wait_until_ended(&service, &session).await;
     let report = call(
         &service,
         methods::CPU_STOP,
@@ -260,6 +282,7 @@ async fn a_duration_ends_sampling_and_the_report_still_answers() {
             .is_some_and(|n| n > 0),
         "{report}"
     );
+    assert_eq!(at(&report, "/duration_secs"), 0.05, "{report}");
     assert_eq!(at(&report, "/pid"), child.pid(), "{report}");
 }
 

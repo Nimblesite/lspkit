@@ -9,13 +9,10 @@ Finished items are deleted, not ticked; `git log` holds the history. Last verifi
 ## LSP-native protocol [PROF-LSP]
 
 - [ ] Positions become LSP `Location`s with zero-based lines [PROF-WIRE]. The wire still carries 1-based `file` + `line`; the UI library's adapter is the one place that reads them.
-- [ ] Diagnostics [PROF-DIAGNOSTICS]: a service-side store, a `publishDiagnostics` merge on the host [PROF-HOST-DIAGNOSTICS] (it replaces a URI's whole set) and a `diagnostics_changed` event. Today they ride inside `ProfileReport` / `MemoryResult`.
-- [ ] Work-done progress [PROF-CPU-PROGRESS] replaces the `lspProfiler/cpu/progress` notification.
-- [ ] `ProfilerService::{inlay_hints, code_lenses, code_actions}` [PROF-LSP-HINTS], [PROF-LSP-LENSES], [PROF-LSP-ACTIONS]; then the UI's numeric line decorations become inlay hints [PROF-UI-HEATMAP].
-- [ ] `openArtifact` through `window/showDocument` [PROF-EXPORT]. The UI opens artifacts itself today.
-- [ ] Session cap in `ProfilerConfig` [PROF-CPU-START]. SharpLsp's `max_concurrent_sessions` setting is read but not enforced until this lands.
+- [ ] Diagnostics [PROF-DIAGNOSTICS]: wire the host-side `publishDiagnostics` merge [PROF-HOST-DIAGNOSTICS] onto `ProfilerService::{diagnostics_for, all_diagnostics}` and `ProfilerEvents::diagnostics_changed` (service-side store landed; results still carry diagnostics during transition).
+- [ ] Work-done progress [PROF-CPU-PROGRESS]: `ProfilerEvents::progress_{begin,report,end}` and `ProfilerService::cancel_progress` landed; retire the transitional `lspProfiler/cpu/progress` notification once hosts migrate.
+- [ ] `ProfilerService::{inlay_hints, code_lenses, code_actions}` [PROF-LSP-HINTS], [PROF-LSP-LENSES], [PROF-LSP-ACTIONS]: service methods landed; wire hosts and migrate the UI's numeric line decorations to inlay hints [PROF-UI-HEATMAP].
 - [ ] `GcResult` reports real collection counts; `collected` is still 1/0 for "a collection was observed".
-- [ ] Host-boundary tests [PROF-TESTING] for diagnostics merging and progress begin/end, once those land.
 
 ## UI library [PROF-UI]
 

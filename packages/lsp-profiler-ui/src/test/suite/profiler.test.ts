@@ -20,8 +20,7 @@ import {
     advertisedServerCommands,
     closeAllEditors,
     getStore,
-    setupLspTestSuite,
-    teardownLspTestSuite,
+    useLspTestSuite,
 } from "./test-helpers";
 
 import {
@@ -35,8 +34,6 @@ import {
   manifestConfigurationProperties,
   manifestKeybindings
 } from "./extension-manifest";
-
-let tmpDir = '';
 
 /** The registration probe's handler: registering is the point, so it never runs. */
 function probeHandler(): void {
@@ -62,14 +59,7 @@ function assertCommandRegistered(commandId: string, label: string): void {
 }
 
 suite('Profiler — Command Registration', () => {
-    suiteSetup(async () => {
-        const { tmpDir: setupDir } = await setupLspTestSuite('lspui-profiler-test-');
-        tmpDir = setupDir;
-    });
-
-    suiteTeardown(async () => {
-        await teardownLspTestSuite(tmpDir);
-    });
+    useLspTestSuite('lspui-profiler-test-');
 
     teardown(async () => {
         await closeAllEditors();
@@ -124,14 +114,7 @@ suite('Profiler — Command Registration', () => {
 });
 
 suite('Profiler — Configuration', () => {
-    suiteSetup(async () => {
-        const { tmpDir: setupDir } = await setupLspTestSuite('lspui-profiler-cfg-');
-        tmpDir = setupDir;
-    });
-
-    suiteTeardown(async () => {
-        await teardownLspTestSuite(tmpDir);
-    });
+    useLspTestSuite('lspui-profiler-cfg-');
 
     test('profiler settings have correct defaults', () => {
         const config = vscode.workspace.getConfiguration('lspui.profiler');
@@ -253,14 +236,7 @@ suite('Profiler — Configuration', () => {
 });
 
 suite('Profiler — Status Bar', () => {
-    suiteSetup(async () => {
-        const { tmpDir: setupDir } = await setupLspTestSuite('lspui-profiler-sb-');
-        tmpDir = setupDir;
-    });
-
-    suiteTeardown(async () => {
-        await teardownLspTestSuite(tmpDir);
-    });
+    useLspTestSuite('lspui-profiler-sb-');
 
     teardown(async () => {
         await closeAllEditors();
@@ -280,14 +256,7 @@ suite('Profiler — Status Bar', () => {
 });
 
 suite('Profiler — Keybindings', () => {
-    suiteSetup(async () => {
-        const { tmpDir: setupDir } = await setupLspTestSuite('lspui-profiler-kb-');
-        tmpDir = setupDir;
-    });
-
-    suiteTeardown(async () => {
-        await teardownLspTestSuite(tmpDir);
-    });
+    useLspTestSuite('lspui-profiler-kb-');
 
     test('profiler commands declared in keybindings', () => {
         const extension = vscode.extensions.getExtension(EXTENSION_ID);

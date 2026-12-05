@@ -7,14 +7,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use serde_json::Value;
 
-use super::{ProfilerConfig, ProfilerEvents, ProfilerService};
-use crate::runtime::{
-    Classification, CpuBackend, FrameFilter, KeepAllFrames, MemoryBackend, ProcessCandidate,
-    Runtime, SamplerConfig,
-};
+use super::{ProfilerEvents, ProfilerService};
+use crate::runtime::{CpuBackend, SamplerConfig};
 use crate::sampler::{SamplerError, SamplerHandle, SamplerSink};
+use crate::test_stubs::{Discard, StubRuntime, temp_config};
 use crate::wire::{CpuCapabilities, StartProfileParams};
 
 /// Runtime and backend identity.
@@ -51,43 +48,6 @@ impl CpuBackend for Live {
     }
 }
 
-/// A runtime exposing only the [`Live`] backend.
-#[derive(Debug, Default)]
-struct LiveRuntime {
-    /// The CPU backend.
-    backend: Live,
-}
-
-impl Runtime for LiveRuntime {
-    fn id(&self) -> &'static str {
-        RUNTIME_ID
-    }
-    fn display_name(&self) -> &'static str {
-        RUNTIME_ID
-    }
-    fn classify(&self, _candidates: &[ProcessCandidate]) -> Vec<(usize, Classification)> {
-        Vec::new()
-    }
-    fn frame_filter(&self) -> &dyn FrameFilter {
-        &KeepAllFrames
-    }
-    fn cpu(&self) -> Option<&dyn CpuBackend> {
-        Some(&self.backend)
-    }
-    fn memory(&self) -> Option<&dyn MemoryBackend> {
-        None
-    }
-}
-
-/// Events sink that discards notifications.
-#[derive(Debug)]
-struct Discard;
-
-#[async_trait]
-impl ProfilerEvents for Discard {
-    async fn notify(&self, _method: &'static str, _params: Value) {}
-}
-
 /// Start a recording with no duration on this process.
 fn open_ended() -> StartProfileParams {
     StartProfileParams {
@@ -104,13 +64,10 @@ fn open_ended() -> StartProfileParams {
 async fn an_abandoned_open_ended_session_does_not_keep_a_dropped_service_alive()
 -> Result<(), String> {
     let events: Arc<dyn ProfilerEvents> = Arc::new(Discard);
-    let config = ProfilerConfig {
-        output_dir: std::env::temp_dir().join("lsp-profiler-lifetime"),
-        ..ProfilerConfig::default()
-    };
+    let runtime = Arc::new(StubRuntime::with_cpu(RUNTIME_ID, Arc::new(Live::default())));
     let service = ProfilerService::new(
-        vec![Arc::new(LiveRuntime::default())],
-        config,
+        vec![runtime],
+        temp_config("lsp-profiler-lifetime"),
         Arc::clone(&events),
     );
     let _started = service

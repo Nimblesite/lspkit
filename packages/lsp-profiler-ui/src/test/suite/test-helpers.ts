@@ -165,6 +165,18 @@ export async function teardownLspTestSuite(tmpDir: string): Promise<void> {
   await removeTestDir(tmpDir);
 }
 
+/** Register `suiteSetup`/`suiteTeardown` hooks and return the suite's temp dir accessor. */
+export function useLspTestSuite(tmpDirPrefix: string): () => string {
+  let tmpDir = "";
+  suiteSetup(async () => {
+    ({ tmpDir } = await setupLspTestSuite(tmpDirPrefix));
+  });
+  suiteTeardown(async () => {
+    await teardownLspTestSuite(tmpDir);
+  });
+  return () => tmpDir;
+}
+
 /** A detached host for store-level tests: no client, no debuggee, `lspui` identity. */
 export function fakeHost(overrides: Partial<ProfilerHost> = {}): ProfilerHost {
   return {

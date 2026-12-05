@@ -7,39 +7,17 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::{CpuSessionManager, MAX_ENDED_SESSIONS};
-use crate::runtime::{
-    Classification, CpuBackend, FrameFilter, KeepAllFrames, MemoryBackend, ProcessCandidate,
-    Runtime,
-};
+use crate::runtime::Runtime;
 use crate::sampler::{SampleBatch, SamplerHandle};
+use crate::test_stubs::StubRuntime;
 use crate::wire::{StackFrame, ThreadSample};
 
 /// Sessions a client starts and never stops, far past any retention bound.
 const ABANDONED: u32 = 64;
 
 /// A runtime with no backends: the registry is exercised directly.
-#[derive(Debug)]
-struct Recorded;
-
-impl Runtime for Recorded {
-    fn id(&self) -> &'static str {
-        "recorded"
-    }
-    fn display_name(&self) -> &'static str {
-        "Recorded"
-    }
-    fn classify(&self, _candidates: &[ProcessCandidate]) -> Vec<(usize, Classification)> {
-        Vec::new()
-    }
-    fn frame_filter(&self) -> &dyn FrameFilter {
-        &KeepAllFrames
-    }
-    fn cpu(&self) -> Option<&dyn CpuBackend> {
-        None
-    }
-    fn memory(&self) -> Option<&dyn MemoryBackend> {
-        None
-    }
+fn recorded_runtime() -> Arc<dyn Runtime> {
+    Arc::new(StubRuntime::bare("recorded"))
 }
 
 /// One sampled stack, so every recording holds real aggregate data.
@@ -89,7 +67,7 @@ fn retained(runtime: &Arc<dyn Runtime>) -> usize {
 async fn sessions_that_ended_by_duration_and_are_never_stopped_do_not_accumulate()
 -> Result<(), String> {
     let manager = CpuSessionManager::default();
-    let runtime: Arc<dyn Runtime> = Arc::new(Recorded);
+    let runtime = recorded_runtime();
     for pid in 1..=ABANDONED {
         let _id = finished_session(&manager, &runtime, pid, Some(Duration::ZERO)).await?;
     }
@@ -108,7 +86,7 @@ async fn sessions_that_ended_by_duration_and_are_never_stopped_do_not_accumulate
 #[tokio::test]
 async fn sessions_whose_target_exited_end_and_do_not_accumulate() -> Result<(), String> {
     let manager = CpuSessionManager::default();
-    let runtime: Arc<dyn Runtime> = Arc::new(Recorded);
+    let runtime = recorded_runtime();
     for pid in 1..=ABANDONED {
         let _id = finished_session(&manager, &runtime, pid, None).await?;
     }
@@ -124,7 +102,7 @@ async fn sessions_whose_target_exited_end_and_do_not_accumulate() -> Result<(), 
 #[tokio::test]
 async fn the_newest_ended_recording_is_still_returned_by_stop() -> Result<(), String> {
     let manager = CpuSessionManager::default();
-    let runtime: Arc<dyn Runtime> = Arc::new(Recorded);
+    let runtime = recorded_runtime();
     let mut last = String::new();
     for pid in 1..=ABANDONED {
         last = finished_session(&manager, &runtime, pid, Some(Duration::ZERO)).await?;
@@ -152,7 +130,7 @@ async fn the_newest_ended_recording_is_still_returned_by_stop() -> Result<(), St
 async fn an_ended_recording_does_not_block_a_new_session_on_its_pid() -> Result<(), String> {
     const PID: u32 = 7;
     let manager = CpuSessionManager::default();
-    let runtime: Arc<dyn Runtime> = Arc::new(Recorded);
+    let runtime = recorded_runtime();
     let first = finished_session(&manager, &runtime, PID, Some(Duration::ZERO)).await?;
     let second = finished_session(&manager, &runtime, PID, None).await?;
     if first == second {

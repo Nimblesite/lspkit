@@ -99,7 +99,7 @@ Two needs have no LSP equivalent and stay outside it:
 - **Evaluating a script in a paused debuggee (courier mode).** That is DAP's job, and the editor runs it ([PROF-MEMORY-MODE]).
 - **Rich visualizations.** Flame graphs, the memory dashboard, retention graphs and background heat tint are rendered by [PROF-UI]. That data still arrives through executeCommand results.
 
-Conformance on 2026-10-15: operations, capabilities and cancellation follow this table (`crates/lsp-profiler/src/commands.rs` maps `<prefix>.lspProfiler.<area>.<action>` to the service's internal method keys, which are no longer exposed as requests). Progress is still the `lspProfiler/cpu/progress` notification, diagnostics still travel inside results, hints, lenses, actions and `window/showDocument` are not built, and positions are still 1-based `file` + `line`. The plan tracks each remaining item; until they land, those rows are the target and the code is not yet conformant to them.
+Conformance on 2026-12-06: operations, capabilities, cancellation, session caps, `openArtifact` (`window/showDocument`), service-side diagnostics (`DiagnosticsStore` + `diagnostics_changed` + `lspkit_server::diagnostics::DiagnosticMerger`), `ProfilerService::{inlay_hints, code_lenses, code_actions}` and work-done progress hooks (`progress_{begin,report,end}`, `cancel_progress`) are built (`crates/lsp-profiler/src/commands.rs` maps `<prefix>.lspProfiler.<area>.<action>` to the service's internal method keys). During host transition, `lspProfiler/cpu/progress` and inline result diagnostics remain emitted alongside the LSP-native hooks, and wire positions are still 1-based `file` + `line`. The plan tracks each remaining migration item.
 
 ### [PROF-LSP-HINTS] Inlay hints
 

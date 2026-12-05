@@ -17,6 +17,12 @@ suite("summarizeArgs", () => {
   test("omits absent fields", () => {
     assert.strictEqual(summarizeArgs({ variablesReference: 9 }), "variablesReference=9");
   });
+  test("serializes bigint, boolean, and nested object values", () => {
+    const summary = summarizeArgs({ threadId: 7n, frameId: true, expression: { nested: 1 } });
+    assert.ok(summary.includes("threadId=7"));
+    assert.ok(summary.includes("frameId=true"));
+    assert.ok(summary.includes('expression={"nested":1}'));
+  });
 });
 
 suite("summarizeBody", () => {

@@ -34,11 +34,23 @@ import {
   tracked,
 } from "./process-explorer-fixtures";
 
+/** Load a tracked provider populated with the shared stub processes. */
+async function stubProvider(): Promise<ProcessesProvider> {
+  return tracked(await loadedProvider(storeWith(STUB_PROCESSES)));
+}
+
+/** Find a row in `rows` by PID and assert it exists. */
+function requireRow(rows: readonly vscode.TreeItem[], pid: number): vscode.TreeItem {
+  const row = rows.find((candidate) => pidOf(candidate) === pid);
+  assert.ok(row !== undefined, `PID ${String(pid)} row must exist`);
+  return row;
+}
+
 suite("Processes Panel", () => {
   teardown(disposeProviders);
 
   test("lists every process sorted by CPU descending by default", async () => {
-    const provider = tracked(await loadedProvider(storeWith(STUB_PROCESSES)));
+    const provider = await stubProvider();
     const rows = processRows(provider.getChildren());
     assert.deepStrictEqual(rows.map((row) => pidOf(row)), [200, 100, 300], "CPU 42 > 5 > 1");
   });
@@ -68,13 +80,12 @@ suite("Processes Panel", () => {
   });
 
   test("each row carries its PID so inline Profile starts with no input box", async () => {
-    const provider = tracked(await loadedProvider(storeWith(STUB_PROCESSES)));
+    const provider = await stubProvider();
     const rows = processRows(provider.getChildren());
     for (const row of rows) {
       assert.strictEqual(typeof pidOf(row), "number", "row must carry a numeric pid for the command arg");
     }
-    const worker = rows.find((row) => pidOf(row) === 200);
-    assert.ok(worker, "the worker process row must exist");
+    const worker = requireRow(rows, 200);
     assert.ok(
       String(worker.description).includes("PID 200"),
       `row description should surface the PID: ${String(worker.description)}`,
@@ -82,16 +93,14 @@ suite("Processes Panel", () => {
   });
 
   test("rows needing elevation get a distinct contextValue for the lock affordance", async () => {
-    const provider = tracked(await loadedProvider(storeWith(STUB_PROCESSES)));
+    const provider = await stubProvider();
     const rows = provider.getChildren();
-    const elevated = rows.find((row) => pidOf(row) === 200);
-    const normal = rows.find((row) => pidOf(row) === 100);
-    assert.strictEqual(elevated?.contextValue, "processElevated");
-    assert.strictEqual(normal?.contextValue, "process");
+    assert.strictEqual(requireRow(rows, 200).contextValue, "processElevated");
+    assert.strictEqual(requireRow(rows, 100).contextValue, "process");
   });
 
   test("sort by memory orders rows by resident size descending", async () => {
-    const provider = tracked(await loadedProvider(storeWith(STUB_PROCESSES)));
+    const provider = await stubProvider();
     // Cycle: cpu → memory.
     provider.cycleSortMode();
     const rows = processRows(provider.getChildren());
@@ -99,7 +108,7 @@ suite("Processes Panel", () => {
   });
 
   test("group by runtime version buckets processes under collapsible headers", async () => {
-    const provider = tracked(await loadedProvider(storeWith(STUB_PROCESSES)));
+    const provider = await stubProvider();
     // Cycle: none → version.
     provider.cycleGroupMode();
     const groups = processRows(provider.getChildren());
@@ -117,7 +126,7 @@ suite("Processes Panel", () => {
   });
 
   test("filter narrows rows by name, script, or PID substring", async () => {
-    const provider = tracked(await loadedProvider(storeWith(STUB_PROCESSES)));
+    const provider = await stubProvider();
     provider.setFilter("worker");
     let rows = processRows(provider.getChildren());
     assert.deepStrictEqual(rows.map((row) => pidOf(row)), [200], "only worker.py matches");
@@ -182,8 +191,7 @@ suite("Processes Panel — inline launch actions (#79)", () => {
     const store = storeWith(STUB_PROCESSES, requests);
     const provider = tracked(await loadedProvider(store));
     const rows = provider.getChildren();
-    const selectedRow = rows.find((row) => pidOf(row) === 200);
-    assert.ok(selectedRow !== undefined, "PID 200 row must exist");
+    const selectedRow = requireRow(rows, 200);
 
     const actions = createProcessRowActions(store, { selection: [selectedRow] });
     // VS Code passed no argument — the runtime shape of issue #79.
@@ -203,9 +211,8 @@ suite("Processes Panel — inline launch actions (#79)", () => {
     const store = storeWith(STUB_PROCESSES, requests);
     const provider = tracked(await loadedProvider(store));
     const rows = provider.getChildren();
-    const clicked = rows.find((row) => pidOf(row) === 300);
-    const selected = rows.find((row) => pidOf(row) === 200);
-    assert.ok(clicked !== undefined && selected !== undefined, "both rows must exist");
+    const clicked = requireRow(rows, 300);
+    const selected = requireRow(rows, 200);
 
     const actions = createProcessRowActions(store, { selection: [selected] });
     await actions.profileProcess(clicked);

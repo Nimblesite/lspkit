@@ -9,8 +9,7 @@ import * as assert from 'node:assert';
 import {
     closeAllEditors,
     openSourceFile,
-    setupLspTestSuite,
-    teardownLspTestSuite,
+    useLspTestSuite,
 } from "./test-helpers";
 
 // Import profiler decoration types for structural assertions.
@@ -25,8 +24,6 @@ import {
 
 import { clearMemoryDecorations } from '../../memory-decorations';
 
-
-let tmpDir = '';
 
 /** The heat level `percentage` falls in, at the boundaries the decorations use. */
 function heatLevelOf(percentage: number): string {
@@ -45,111 +42,40 @@ function heatLevelOf(percentage: number): string {
     return 'none';
 }
 
+/** Build a ProfileHotLine fixture for heat-level classification assertions. */
+function hotLine(percentage: number, line = 1, file = '/src/hot.py'): ProfileHotLine {
+    return { file, line, samples: Math.round(percentage * 10), percentage };
+}
+
 suite('Profiler — Heat Level Classification', () => {
-    suiteSetup(async () => {
-        const { tmpDir: setupDir } = await setupLspTestSuite('lspui-profiler-heat-');
-        tmpDir = setupDir;
-    });
+    useLspTestSuite('lspui-profiler-heat-');
 
-    suiteTeardown(async () => {
-        await teardownLspTestSuite(tmpDir);
-    });
-
-    test('critical heat level classification (>= 20%)', () => {
-        const criticalLine: ProfileHotLine = {
-            file: '/src/hot.py', line: 1, samples: 400, percentage: 25,
-        };
-        assert.ok(criticalLine.percentage >= 20,
-            'Lines at 25% should fall in the critical range');
-
-        const borderlineCritical: ProfileHotLine = {
-            file: '/src/hot.py', line: 2, samples: 200, percentage: 20,
-        };
-        assert.ok(borderlineCritical.percentage >= 20,
-            'Lines at exactly 20% should fall in the critical range');
-    });
-
-    test('hot heat level classification (10-20%)', () => {
-        const hotLine: ProfileHotLine = {
-            file: '/src/warm.py', line: 5, samples: 150, percentage: 15,
-        };
-        assert.ok(hotLine.percentage >= 10 && hotLine.percentage < 20,
-            'Lines at 15% should fall in the hot range');
-
-        const borderlineHot: ProfileHotLine = {
-            file: '/src/warm.py', line: 6, samples: 100, percentage: 10,
-        };
-        assert.ok(borderlineHot.percentage >= 10 && borderlineHot.percentage < 20,
-            'Lines at exactly 10% should fall in the hot range');
-    });
-
-    test('warm heat level classification (5-10%)', () => {
-        const warmLine: ProfileHotLine = {
-            file: '/src/warm.py', line: 10, samples: 70, percentage: 7,
-        };
-        assert.ok(warmLine.percentage >= 5 && warmLine.percentage < 10,
-            'Lines at 7% should fall in the warm range');
-
-        const borderlineWarm: ProfileHotLine = {
-            file: '/src/warm.py', line: 11, samples: 50, percentage: 5,
-        };
-        assert.ok(borderlineWarm.percentage >= 5 && borderlineWarm.percentage < 10,
-            'Lines at exactly 5% should fall in the warm range');
-    });
-
-    test('cool heat level classification (1-5%)', () => {
-        const coolLine: ProfileHotLine = {
-            file: '/src/cool.py', line: 20, samples: 30, percentage: 3,
-        };
-        assert.ok(coolLine.percentage >= 1 && coolLine.percentage < 5,
-            'Lines at 3% should fall in the cool range');
-
-        const borderlineCool: ProfileHotLine = {
-            file: '/src/cool.py', line: 21, samples: 10, percentage: 1,
-        };
-        assert.ok(borderlineCool.percentage >= 1 && borderlineCool.percentage < 5,
-            'Lines at exactly 1% should fall in the cool range');
-    });
-
-    test('below threshold (< 1%) is not classified', () => {
-        const belowThreshold: ProfileHotLine = {
-            file: '/src/idle.py', line: 99, samples: 2, percentage: 0.5,
-        };
-        assert.ok(belowThreshold.percentage < 1,
-            'Lines below 1% should not be classified as any heat level');
-    });
-
-    test('heat level boundaries are mutually exclusive', () => {
-        const testCases = [
-            { pct: 25, expected: 'critical' },
-            { pct: 20, expected: 'critical' },
-            { pct: 19.9, expected: 'hot' },
-            { pct: 10, expected: 'hot' },
-            { pct: 9.9, expected: 'warm' },
-            { pct: 5, expected: 'warm' },
-            { pct: 4.9, expected: 'cool' },
-            { pct: 1, expected: 'cool' },
-            { pct: 0.9, expected: 'none' },
+    test('heat levels classify every range and boundary unambiguously', () => {
+        const cases: readonly { line: ProfileHotLine; expected: string }[] = [
+            { line: hotLine(25, 1, '/src/hot.py'), expected: 'critical' },
+            { line: hotLine(20, 2, '/src/hot.py'), expected: 'critical' },
+            { line: hotLine(19.9, 4, '/src/warm.py'), expected: 'hot' },
+            { line: hotLine(15, 5, '/src/warm.py'), expected: 'hot' },
+            { line: hotLine(10, 6, '/src/warm.py'), expected: 'hot' },
+            { line: hotLine(9.9, 9, '/src/warm.py'), expected: 'warm' },
+            { line: hotLine(7, 10, '/src/warm.py'), expected: 'warm' },
+            { line: hotLine(5, 11, '/src/warm.py'), expected: 'warm' },
+            { line: hotLine(4.9, 19, '/src/cool.py'), expected: 'cool' },
+            { line: hotLine(3, 20, '/src/cool.py'), expected: 'cool' },
+            { line: hotLine(1, 21, '/src/cool.py'), expected: 'cool' },
+            { line: hotLine(0.9, 98, '/src/idle.py'), expected: 'none' },
+            { line: hotLine(0.5, 99, '/src/idle.py'), expected: 'none' },
         ];
-
-        for (const tc of testCases) {
-            const level = heatLevelOf(tc.pct);
-
-            assert.strictEqual(level, tc.expected,
-                `${tc.pct}% should be classified as "${tc.expected}", got "${level}"`);
+        for (const { line, expected } of cases) {
+            const level = heatLevelOf(line.percentage);
+            assert.strictEqual(level, expected,
+                `${line.percentage}% should be classified as "${expected}", got "${level}"`);
         }
     });
 });
 
 suite('Profiler — Decoration Contracts', () => {
-    suiteSetup(async () => {
-        const { tmpDir: setupDir } = await setupLspTestSuite('lspui-profiler-deco-');
-        tmpDir = setupDir;
-    });
-
-    suiteTeardown(async () => {
-        await teardownLspTestSuite(tmpDir);
-    });
+    const getTmpDir = useLspTestSuite('lspui-profiler-deco-');
 
     teardown(async () => {
         clearProfileDecorations();
@@ -158,7 +84,7 @@ suite('Profiler — Decoration Contracts', () => {
     });
 
     test('applyProfileDecorations with multiple files and varying percentages', async () => {
-        await openSourceFile(tmpDir, 'hot_module.py',
+        await openSourceFile(getTmpDir(), 'hot_module.py',
             'def hot_func():\n    x = 1\n    y = 2\n    z = x + y\n    return z\n');
 
         const result: ProfileResult = {
@@ -188,69 +114,25 @@ suite('Profiler — Decoration Contracts', () => {
             'Functions should be ordered by percentage');
     });
 
-    test('heat level classification boundary at exactly 1%', () => {
-        const atBoundary: ProfileHotLine = {
-            file: '/src/boundary.py', line: 1, samples: 10, percentage: 1,
-        };
-        const belowBoundary: ProfileHotLine = {
-            file: '/src/boundary.py', line: 2, samples: 9, percentage: 0.99,
-        };
-
-        assert.ok(atBoundary.percentage >= 1, '1.0% should be classified (cool)');
-        assert.ok(belowBoundary.percentage < 1, '0.99% should not be classified');
-        assert.ok(atBoundary.percentage < 5, '1.0% should not be warm');
-    });
-
-    test('heat level classification boundary at exactly 5%', () => {
-        const atBoundary: ProfileHotLine = {
-            file: '/src/boundary.py', line: 1, samples: 50, percentage: 5,
-        };
-        const belowBoundary: ProfileHotLine = {
-            file: '/src/boundary.py', line: 2, samples: 49, percentage: 4.99,
-        };
-
-        assert.ok(atBoundary.percentage >= 5, '5.0% should be classified as warm');
-        assert.ok(belowBoundary.percentage < 5, '4.99% should still be cool');
-        assert.ok(atBoundary.percentage < 10, '5.0% should not be hot');
-    });
-
-    test('heat level classification boundary at exactly 10%', () => {
-        const atBoundary: ProfileHotLine = {
-            file: '/src/boundary.py', line: 1, samples: 100, percentage: 10,
-        };
-        const belowBoundary: ProfileHotLine = {
-            file: '/src/boundary.py', line: 2, samples: 99, percentage: 9.99,
-        };
-
-        assert.ok(atBoundary.percentage >= 10, '10.0% should be classified as hot');
-        assert.ok(belowBoundary.percentage < 10, '9.99% should still be warm');
-        assert.ok(atBoundary.percentage < 20, '10.0% should not be critical');
-    });
-
-    test('heat level classification boundary at exactly 20%', () => {
-        const atBoundary: ProfileHotLine = {
-            file: '/src/boundary.py', line: 1, samples: 200, percentage: 20,
-        };
-        const belowBoundary: ProfileHotLine = {
-            file: '/src/boundary.py', line: 2, samples: 199, percentage: 19.99,
-        };
-
-        assert.ok(atBoundary.percentage >= 20, '20.0% should be classified as critical');
-        assert.ok(belowBoundary.percentage < 20, '19.99% should still be hot');
-        assert.ok(belowBoundary.percentage >= 10, '19.99% must be at least hot-level');
+    test('heat level classification boundaries at 1%, 5%, 10%, and 20%', () => {
+        const boundaries = [
+            { atPct: 1, atSamples: 10, atLevel: 'cool', belowPct: 0.99, belowSamples: 9, belowLevel: 'none' },
+            { atPct: 5, atSamples: 50, atLevel: 'warm', belowPct: 4.99, belowSamples: 49, belowLevel: 'cool' },
+            { atPct: 10, atSamples: 100, atLevel: 'hot', belowPct: 9.99, belowSamples: 99, belowLevel: 'warm' },
+            { atPct: 20, atSamples: 200, atLevel: 'critical', belowPct: 19.99, belowSamples: 199, belowLevel: 'hot' },
+        ];
+        for (const boundary of boundaries) {
+            const atBoundary = hotLine(boundary.atPct, 1, '/src/boundary.py');
+            const belowBoundary = hotLine(boundary.belowPct, 2, '/src/boundary.py');
+            assert.strictEqual(heatLevelOf(atBoundary.percentage), boundary.atLevel);
+            assert.strictEqual(heatLevelOf(belowBoundary.percentage), boundary.belowLevel);
+        }
     });
 
 });
 
 suite('Profiler — Decoration Lifecycle', () => {
-    suiteSetup(async () => {
-        const { tmpDir: setupDir } = await setupLspTestSuite('lspui-profiler-deco2-');
-        tmpDir = setupDir;
-    });
-
-    suiteTeardown(async () => {
-        await teardownLspTestSuite(tmpDir);
-    });
+    const getTmpDir = useLspTestSuite('lspui-profiler-deco2-');
 
     teardown(async () => {
         clearProfileDecorations();
@@ -284,7 +166,7 @@ suite('Profiler — Decoration Lifecycle', () => {
     });
 
     test('decorations apply after opening file and survive re-application', async () => {
-        const { uri } = await openSourceFile(tmpDir, 'deco_survive.py',
+        const { uri } = await openSourceFile(getTmpDir(), 'deco_survive.py',
             'x = 1\ny = 2\nz = x + y\n');
 
         const result: ProfileResult = {

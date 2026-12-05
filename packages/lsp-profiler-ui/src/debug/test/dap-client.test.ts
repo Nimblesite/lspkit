@@ -64,6 +64,7 @@ suite("dap-client request wrappers", () => {
       [{ id: 1, name: "main" }],
     );
     assert.deepStrictEqual(await threads(new FakeSession(() => ({}))), []);
+    assert.deepStrictEqual(await threads(new FakeSession(() => null)), []);
   });
 
   test("stackTrace forwards threadId/levels and returns frames", async () => {
@@ -83,7 +84,7 @@ suite("dap-client request wrappers", () => {
   test("scopes and variables pass references through", async () => {
     const session = new FakeSession((command) =>
       command === "scopes"
-        ? { scopes: [{ name: "Locals", variablesReference: 100 }] }
+        ? { scopes: [{ name: "Locals", variablesReference: 100, expensive: false }] }
         : { variables: [{ name: "x", value: "1", variablesReference: 0 }] },
     );
     const frameScopes = await scopes(session, 10);
@@ -101,6 +102,8 @@ suite("dap-client request wrappers", () => {
     assert.strictEqual(watch.result, "watch:x");
     const repl = await evaluate(session, { expression: "y", frameId: 10, context: "repl" });
     assert.strictEqual(repl.result, "repl:y");
+    const malformed = await evaluate(new FakeSession(() => "not-an-object"), { expression: "z", frameId: 10 });
+    assert.deepStrictEqual(malformed, { result: "", variablesReference: 0 });
   });
 
   test("step/continue wrappers issue the right DAP command", async () => {

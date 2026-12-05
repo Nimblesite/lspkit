@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use num_traits::ToPrimitive;
 use serde_json::{Value, json};
 
-use super::{ExportMeta, artifact_path, sorted_threads, validate_exportable, write_artifact};
+use super::{ExportMeta, sorted_threads, validate_exportable, write_json_artifact};
 use crate::aggregate::{FrameKey, ProfileData};
 
 /// One call-tree node (`id` = index + 1).
@@ -129,11 +129,12 @@ pub fn export(
     output_dir: &Path,
 ) -> Result<PathBuf, String> {
     validate_exportable(data)?;
-    let json = serde_json::to_string(&build(data)?)
-        .map_err(|err| format!("Failed to serialize cpuprofile: {err}"))?;
-    write_artifact(
-        &artifact_path(output_dir, meta.session_id, "cpuprofile"),
-        json.as_bytes(),
+    write_json_artifact(
+        output_dir,
+        meta.session_id,
+        "cpuprofile",
+        "cpuprofile",
+        &build(data)?,
     )
 }
 

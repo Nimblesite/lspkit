@@ -61,26 +61,96 @@ fn idle_command() -> Command {
     }
 }
 
-/// Every notification the service sent, in order.
+/// Every notification and diagnostics change the service sent, in order.
 #[derive(Debug, Default)]
-pub struct Recorder(Mutex<Vec<(String, Value)>>);
+pub struct Recorder {
+    /// Raw `(method, params)` notifications.
+    events: Mutex<Vec<(String, Value)>>,
+    /// Each `diagnostics_changed` URI batch.
+    diag_changes: Mutex<Vec<Vec<String>>>,
+    /// Each `show_document(uri, external)` request.
+    shown_docs: Mutex<Vec<(String, bool)>>,
+    /// Each work-done progress lifecycle event (`"begin"`, `"report"`, `"end"`).
+    progress_events: Mutex<Vec<(String, String)>>,
+}
 
 impl Recorder {
     /// The params of every `method` notification so far.
     pub fn sent(&self, method: &str) -> Vec<Value> {
-        let sent = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let sent = self.events.lock().unwrap_or_else(PoisonError::into_inner);
         sent.iter()
             .filter(|(m, _)| m == method)
             .map(|(_, p)| p.clone())
             .collect()
+    }
+
+    /// Every `diagnostics_changed` URI batch recorded so far.
+    pub fn diagnostics_changes(&self) -> Vec<Vec<String>> {
+        self.diag_changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Every `(uri, external)` passed to `show_document` so far.
+    pub fn shown_documents(&self) -> Vec<(String, bool)> {
+        self.shown_docs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Every `(kind, token)` work-done progress event recorded so far.
+    pub fn progress_lifecycle(&self) -> Vec<(String, String)> {
+        self.progress_events
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 }
 
 #[async_trait]
 impl ProfilerEvents for Recorder {
     async fn notify(&self, method: &'static str, params: Value) {
-        let mut sent = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut sent = self.events.lock().unwrap_or_else(PoisonError::into_inner);
         sent.push((method.to_owned(), params));
+    }
+
+    async fn diagnostics_changed(&self, uris: Vec<String>) {
+        let mut changes = self
+            .diag_changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        changes.push(uris);
+    }
+
+    async fn show_document(&self, uri: &str, external: bool) -> Result<bool, String> {
+        self.shown_docs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((uri.to_owned(), external));
+        Ok(true)
+    }
+
+    async fn progress_begin(&self, token: &str, _title: &str, _cancellable: bool) {
+        self.progress_events
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(("begin".to_owned(), token.to_owned()));
+    }
+
+    async fn progress_report(&self, token: &str, _message: &str) {
+        self.progress_events
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(("report".to_owned(), token.to_owned()));
+    }
+
+    async fn progress_end(&self, token: &str, _message: Option<&str>) {
+        self.progress_events
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(("end".to_owned(), token.to_owned()));
     }
 }
 

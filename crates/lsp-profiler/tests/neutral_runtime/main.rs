@@ -7,10 +7,16 @@
 //! script. Everything above the runtime is the real `ProfilerService`, driven
 //! over its wire methods exactly as a language server host drives it.
 
+mod annotations;
 mod cpu;
+mod diagnostics_store;
 mod footprint;
 mod memory;
 mod memory_capture;
+mod open_artifact;
+mod output_dir;
 mod process_list;
+mod progress_lifecycle;
 mod runtime;
+mod session_cap;
 mod support;

@@ -80,10 +80,34 @@ pub fn artifact_path(output_dir: &Path, session_id: &str, extension: &str) -> Pa
 ///
 /// Returns a message when the write fails.
 pub fn write_artifact(path: &Path, contents: &[u8]) -> Result<PathBuf, String> {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent)
+            .map_err(|err| format!("Failed to create {}: {err}", parent.display()))?;
+    }
     std::fs::write(path, contents)
         .map_err(|err| format!("Failed to write {}: {err}", path.display()))?;
     prune_kind(path);
     Ok(path.to_path_buf())
+}
+
+/// Serialize `value` as JSON and write it as an artifact under `output_dir`.
+///
+/// # Errors
+///
+/// Returns a message when serialization or writing fails.
+pub(crate) fn write_json_artifact<T: serde::Serialize>(
+    output_dir: &Path,
+    session_id: &str,
+    extension: &str,
+    label: &str,
+    value: &T,
+) -> Result<PathBuf, String> {
+    let json = serde_json::to_string(value)
+        .map_err(|err| format!("Failed to serialize {label}: {err}"))?;
+    write_artifact(
+        &artifact_path(output_dir, session_id, extension),
+        json.as_bytes(),
+    )
 }
 
 /// Remove the oldest profiler artifacts sharing `written`'s extension beyond

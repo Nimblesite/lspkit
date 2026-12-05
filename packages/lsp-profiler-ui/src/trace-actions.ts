@@ -9,6 +9,7 @@ import * as vscode from "vscode";
 import { brand } from "./ids";
 import { errorText } from "./failure";
 import { Logger } from "./logger";
+import { openArtifactOrFallback } from "./open-artifact";
 import { serveProfileForBrowser } from "./profile-server";
 import type { ProfileResult } from "./profiler-decorations";
 
@@ -33,7 +34,9 @@ async function openNativeProfileViewerBeside(filePath: string, fallback: () => v
     return;
   }
   try {
-    await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(filePath), vscode.ViewColumn.Beside);
+    await openArtifactOrFallback(filePath, false, async () => {
+      await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(filePath), vscode.ViewColumn.Beside);
+    });
   } catch (error: unknown) {
     Logger.warn(`Built-in profile viewer failed to open (${errorText(error)}); using the in-extension fallback`);
     fallback();
@@ -53,6 +56,13 @@ export async function openNativeTraceViewer(cpuProfilePath: string, traceFile: s
       `${brand()}: VS Code's built-in trace viewer could not open the profile — revealing the trace file instead.`,
     );
     void revealTraceFile(traceFile);
+  });
+}
+
+/** Open a browser-viewed artifact (e.g. flamegraph SVG) via `openArtifact`, else externally. */
+export async function openExternalArtifact(file: string): Promise<void> {
+  await openArtifactOrFallback(file, true, async () => {
+    await vscode.env.openExternal(vscode.Uri.file(file));
   });
 }
 

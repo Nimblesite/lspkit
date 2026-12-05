@@ -14,6 +14,10 @@ use lspkit::vfs::DocumentUri;
 /// other path operation ([PATH-CENTRAL]).
 pub use lspkit::path::document_uri as document_uri_from_path;
 
+#[path = "diagnostics_merge.rs"]
+mod merge;
+pub use merge::DiagnosticMerger;
+
 /// Severity ladder matching the LSP convention.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

@@ -2,7 +2,7 @@
 import * as assert from "node:assert";
 import type { LanguageClient } from "vscode-languageclient/node";
 import { installIds, lsp } from "../../ids";
-import { requestOpenArtifact, supportsOpenArtifact } from "../../open-artifact";
+import { bindArtifactClient, openArtifactOrFallback, requestOpenArtifact, supportsOpenArtifact } from "../../open-artifact";
 
 interface CapturedCall {
   readonly method: string;
@@ -68,5 +68,22 @@ suite("openArtifact server command dispatch [PROF-EXPORT]", () => {
 
     const declined = fakeClient(true, [lsp("openArtifact")], { uri: "file:///tmp/a.svg", opened: false });
     assert.strictEqual(await requestOpenArtifact(declined.client, "/tmp/a.svg"), false);
+  });
+
+  test("openArtifactOrFallback skips fallback when server opens, runs fallback otherwise", async () => {
+    let fallbackRuns = 0;
+    const ok = fakeClient(true, [lsp("openArtifact")], { uri: "file:///tmp/a.svg", opened: true });
+    bindArtifactClient(() => ok.client);
+    await openArtifactOrFallback("/tmp/a.svg", true, () => { fallbackRuns += 1; });
+    assert.strictEqual(fallbackRuns, 0);
+
+    const declined = fakeClient(true, [lsp("openArtifact")], { uri: "file:///tmp/a.svg", opened: false });
+    bindArtifactClient(() => declined.client);
+    await openArtifactOrFallback("/tmp/a.svg", true, () => { fallbackRuns += 1; });
+    assert.strictEqual(fallbackRuns, 1);
+
+    bindArtifactClient(null);
+    await openArtifactOrFallback("/tmp/a.svg", false, () => { fallbackRuns += 1; });
+    assert.strictEqual(fallbackRuns, 2);
   });
 });

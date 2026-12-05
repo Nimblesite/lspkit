@@ -18,7 +18,7 @@ import { brand, cmd } from "./ids";
 import * as vscode from "vscode";
 import { Logger } from "./logger";
 import { errorText } from "./failure";
-import { openNativeTraceViewer, openSpeedscopeImport, revealTraceFile, traceFileFor } from "./trace-actions";
+import { openExternalArtifact, openNativeTraceViewer, openSpeedscopeImport, revealTraceFile, traceFileFor } from "./trace-actions";
 import type { ProfileResult } from "./profiler-decorations";
 import {
   PROFILER_CSS_CARDS,
@@ -158,10 +158,9 @@ export function handleFlamegraphMessage(msg: WebviewMessage): void {
     // the built-in `.cpuprofile` table view ([PROF-CPU-START]).
     void openNativeTraceViewer(file, file);
   } else if (msg.type === "openFlamegraphSvg") {
-    // The inferno SVG carries its own zoom/search interactivity, which the
-    // CSP-locked webview intentionally does not run — open it externally where
-    // its script works ([PROF-EXPORT-FLAMEGRAPH]).
-    void vscode.env.openExternal(vscode.Uri.file(file));
+    // Prefer server-driven window/showDocument ([PROF-EXPORT]), falling back to
+    // opening the interactive inferno SVG externally ([PROF-EXPORT-FLAMEGRAPH]).
+    void openExternalArtifact(file);
   }
 }
 

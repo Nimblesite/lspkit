@@ -10,6 +10,13 @@ import { lsp } from "./ids";
 import { executeServerCommand } from "./server-command";
 import type { OpenArtifactParams, OpenArtifactResult } from "./wire-generated";
 
+let clientReader: (() => LanguageClient | undefined) | null = null;
+
+/** Install the live client reader used by `openArtifactOrFallback`. */
+export function bindArtifactClient(reader: (() => LanguageClient | undefined) | null): void {
+  clientReader = reader;
+}
+
 /** Whether `client` is running and advertises the `openArtifact` server command. */
 export function supportsOpenArtifact(client: LanguageClient | undefined): client is LanguageClient {
   if (client === undefined || !client.isRunning()) {
@@ -34,4 +41,23 @@ export async function requestOpenArtifact(
   const params: OpenArtifactParams = external === undefined ? { path } : { path, external };
   const reply = await executeServerCommand<OpenArtifactResult>(client, lsp("openArtifact"), params);
   return reply?.opened === true;
+}
+
+/**
+ * Open `path` through the server's `openArtifact` (`window/showDocument`)
+ * command when supported; otherwise run `fallback` locally ([PROF-EXPORT]).
+ */
+export async function openArtifactOrFallback(
+  path: string,
+  external: boolean,
+  fallback: () => void | Promise<void>,
+): Promise<void> {
+  try {
+    if (await requestOpenArtifact(clientReader?.(), path, external)) {
+      return;
+    }
+  } catch {
+    // Fall through to the local viewer if the server command rejects.
+  }
+  await fallback();
 }

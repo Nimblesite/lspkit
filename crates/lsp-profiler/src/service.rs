@@ -38,6 +38,7 @@ mod lifetime_tests;
 mod memory_start_lifetime_tests;
 mod memory_steps;
 mod progress;
+mod session_cap;
 
 /// Delivers server-to-client notifications for the host's transport.
 #[async_trait]
@@ -57,6 +58,9 @@ pub struct ProfilerConfig {
     pub memory_hotspots: MemoryHotspotConfig,
     /// Directory for exported artifacts.
     pub output_dir: PathBuf,
+    /// Maximum concurrent active CPU and memory sessions; `None` is unlimited
+    /// ([PROF-CPU-START]).
+    pub max_concurrent_sessions: Option<usize>,
 }
 
 impl Default for ProfilerConfig {
@@ -66,6 +70,7 @@ impl Default for ProfilerConfig {
             hotspots: HotspotConfig::default(),
             memory_hotspots: MemoryHotspotConfig::default(),
             output_dir: std::env::temp_dir().join("lsp-profiler"),
+            max_concurrent_sessions: None,
         }
     }
 }
@@ -259,6 +264,7 @@ impl ProfilerService {
         .map_err(ProfilerError::InvalidParams)?;
         let runtime = self.cpu_runtime(request.runtime.as_deref(), pid).await?;
         self.inner.cpu.ensure_free(pid).await?;
+        self.enforce_session_cap().await?;
         let sampler = self.attach(runtime.as_ref(), &config).await?;
         let started = self
             .inner
@@ -383,6 +389,7 @@ impl ProfilerService {
         request: CooperativeAttachParams,
     ) -> Result<StartProfileResult, ProfilerError> {
         let runtime = self.runtime_by_id(&request.runtime)?;
+        self.enforce_session_cap().await?;
         let rate = request
             .sample_rate
             .and_then(|r| u64::try_from(r).ok())

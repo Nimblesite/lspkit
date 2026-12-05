@@ -103,6 +103,16 @@ impl MemorySessionManager {
         self.captures.capture(pid).await
     }
 
+    /// Identifiers and PIDs of every live memory session.
+    pub(crate) async fn active_ids(&self) -> Vec<(String, u32)> {
+        self.sessions
+            .lock()
+            .await
+            .values()
+            .map(|session| (session.context.session_id.clone(), session.context.pid))
+            .collect()
+    }
+
     /// Open a session for `pid` on `runtime`; returns its context.
     pub async fn open(
         &self,

@@ -13,7 +13,6 @@ Finished items are deleted, not ticked; `git log` holds the history. Last verifi
 - [ ] Work-done progress [PROF-CPU-PROGRESS] replaces the `lspProfiler/cpu/progress` notification.
 - [ ] `ProfilerService::{inlay_hints, code_lenses, code_actions}` [PROF-LSP-HINTS], [PROF-LSP-LENSES], [PROF-LSP-ACTIONS]; then the UI's numeric line decorations become inlay hints [PROF-UI-HEATMAP].
 - [ ] `openArtifact` through `window/showDocument` [PROF-EXPORT]. The UI opens artifacts itself today.
-- [ ] Session cap in `ProfilerConfig` [PROF-CPU-START]. SharpLsp's `max_concurrent_sessions` setting is read but not enforced until this lands.
 - [ ] `GcResult` reports real collection counts; `collected` is still 1/0 for "a collection was observed".
 - [ ] Host-boundary tests [PROF-TESTING] for diagnostics merging and progress begin/end, once those land.
 

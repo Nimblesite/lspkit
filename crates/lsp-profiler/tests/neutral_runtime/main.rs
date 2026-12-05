@@ -14,4 +14,5 @@ mod memory_capture;
 mod output_dir;
 mod process_list;
 mod runtime;
+mod session_cap;
 mod support;

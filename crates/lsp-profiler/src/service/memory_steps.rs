@@ -37,6 +37,7 @@ impl ProfilerService {
         let _owner = self.recognise(pid).await?;
         let runtime = self.memory_runtime(request.runtime.as_deref(), pid).await?;
         let backend = memory_backend(runtime.as_ref())?;
+        self.enforce_session_cap().await?;
         let context = self
             .open_session(&runtime, pid, request.traceback_depth)
             .await;

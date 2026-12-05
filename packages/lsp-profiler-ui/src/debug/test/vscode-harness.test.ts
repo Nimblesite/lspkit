@@ -90,7 +90,7 @@ suite("makeSessionWaiters.waitForDebugSessionStart", () => {
       activeDebugSession: undefined,
     };
     const waiters = makeSessionWaiters(api);
-    const started = waiters.waitForDebugSessionStart(2000);
+    const started = waiters.waitForDebugSessionStart();
     captured.listener?.({ id: "session-1" });
     const session = await started;
     assert.strictEqual(session.id, "session-1");
@@ -138,7 +138,7 @@ suite("makeSessionWaiters.waitForDebugSessionEnd", () => {
 
   test("resolves when no session is active and no id filter is given", async () => {
     const waiters = makeSessionWaiters(apiWithActive(sessionNeverActive));
-    await waiters.waitForDebugSessionEnd(2000);
+    await waiters.waitForDebugSessionEnd();
   });
 });
 

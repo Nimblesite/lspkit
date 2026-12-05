@@ -36,6 +36,26 @@ function commandsOf(rows: vscode.TreeItem[]): (string | undefined)[] {
   return actionRows(rows).map((row) => row.command?.command);
 }
 
+/** Load a provider containing `process` and return its single row. */
+async function rowFor(process: ProcessInfo): Promise<vscode.TreeItem> {
+  const provider = tracked(await loadedProvider(storeWith([process])));
+  const row = processRows(provider.getChildren()).find((candidate) => pidOf(candidate) === process.pid);
+  assert.ok(row, `process row for PID ${String(process.pid)} must exist`);
+  return row;
+}
+
+/** Minimal debuggable .NET process fixture for memory/label assertions. */
+function dotnetProcess(overrides: Partial<ProcessInfo>): ProcessInfo {
+  return {
+    pid: 500, ppid: 1, name: "dotnet", interpreterPath: null, script: null,
+    runtime: "dotnet", runtimeVersion: "10.0.0", cpuPercent: 0,
+    physicalMemoryBytes: MB, residentMemoryBytes: MB,
+    runtimeSecs: 1, user: null, requiresElevation: false,
+    inWorkspace: false, launcher: null, debuggable: true, undebuggableReason: null,
+    ...overrides,
+  };
+}
+
 /** Run `fn` with showWarningMessage stubbed, returning the captured warnings. */
 async function captureWarnings(fn: () => Promise<void>): Promise<string[]> {
   const warnings: string[] = [];
@@ -99,10 +119,7 @@ suite("Processes Panel — display cues: icons, precedence, tooltip, grouping", 
       runtimeSecs: 65, user: "carol", requiresElevation: false,
       inWorkspace: true, launcher: "gunicorn", debuggable: true, undebuggableReason: null,
     };
-    const provider = tracked(await loadedProvider(storeWith([rich])));
-    const processRow = processRows(provider.getChildren()).find((row) => pidOf(row) === 555);
-    assert.ok(processRow, "the process row must exist");
-    const tip = tooltipText(processRow);
+    const tip = tooltipText(await rowFor(rich));
     for (const needle of [
       "PID 555", "Executable: /usr/bin/python3.12", "Entry: /app/svc.py",
       "CPython: 3.12.1", "Runtime:", "User: carol", "Launcher: gunicorn", "Workspace",
@@ -112,16 +129,8 @@ suite("Processes Panel — display cues: icons, precedence, tooltip, grouping", 
   });
 
   test("a row leads with physical memory and labels the resident set as not physical (#73)", async () => {
-    const leaky: ProcessInfo = {
-      pid: 573, ppid: 1, name: "dotnet", interpreterPath: null, script: null,
-      runtime: "dotnet", runtimeVersion: "10.0.0", cpuPercent: 3,
-      physicalMemoryBytes: 507 * MB, residentMemoryBytes: 121 * MB,
-      runtimeSecs: 1, user: null, requiresElevation: false,
-      inWorkspace: false, launcher: null, debuggable: true, undebuggableReason: null,
-    };
-    const provider = tracked(await loadedProvider(storeWith([leaky])));
-    const row = processRows(provider.getChildren()).find((candidate) => pidOf(candidate) === 573);
-    assert.ok(row, "the process row must exist");
+    const leaky = dotnetProcess({ pid: 573, cpuPercent: 3, physicalMemoryBytes: 507 * MB, residentMemoryBytes: 121 * MB });
+    const row = await rowFor(leaky);
     const description = String(row.description);
     assert.ok(description.includes("507.0 MB physical"), `the row shows physical memory: ${description}`);
     assert.ok(!description.includes("121.0 MB"), `the row never shows the resident set as its memory: ${description}`);
@@ -152,16 +161,8 @@ suite("Processes Panel — display cues: icons, precedence, tooltip, grouping", 
 
   test("a row's memory keeps one decimal, so 1.63 GB never rounds to 2 GB or 1 GB (#73)", async () => {
     const GB = 1024 * MB;
-    const big: ProcessInfo = {
-      pid: 575, ppid: 1, name: "sidecar", interpreterPath: null, script: null,
-      runtime: "dotnet", runtimeVersion: "10.0.0", cpuPercent: 1,
-      physicalMemoryBytes: 1.63 * GB, residentMemoryBytes: 1.25 * GB,
-      runtimeSecs: 1, user: null, requiresElevation: false,
-      inWorkspace: false, launcher: null, debuggable: true, undebuggableReason: null,
-    };
-    const provider = tracked(await loadedProvider(storeWith([big])));
-    const row = processRows(provider.getChildren()).find((candidate) => pidOf(candidate) === 575);
-    assert.ok(row, "the process row must exist");
+    const big = dotnetProcess({ pid: 575, name: "sidecar", cpuPercent: 1, physicalMemoryBytes: 1.63 * GB, residentMemoryBytes: 1.25 * GB });
+    const row = await rowFor(big);
     const description = String(row.description);
     assert.ok(description.includes("1.6 GB physical"), `the row keeps a decimal: ${description}`);
     const tip = tooltipText(row);
@@ -189,16 +190,7 @@ suite("Processes Panel — display cues: icons, precedence, tooltip, grouping", 
   });
 
   test("a runtime the server never advertised is labelled by its wire id, not a guessed name", async () => {
-    const odd: ProcessInfo = {
-      pid: 556, ppid: 1, name: "dotnet", interpreterPath: null, script: null,
-      runtime: "dotnet", runtimeVersion: "8.0.1", cpuPercent: 0, physicalMemoryBytes: MB, residentMemoryBytes: MB,
-      runtimeSecs: 1, user: null, requiresElevation: false,
-      inWorkspace: false, launcher: null, debuggable: true, undebuggableReason: null,
-    };
-    const provider = tracked(await loadedProvider(storeWith([odd])));
-    const processRow = processRows(provider.getChildren()).find((row) => pidOf(row) === 556);
-    assert.ok(processRow, "the process row must exist");
-    const tip = tooltipText(processRow);
+    const tip = tooltipText(await rowFor(dotnetProcess({ pid: 556, runtimeVersion: "8.0.1" })));
     assert.ok(tip.includes("dotnet: 8.0.1"), `the wire id labels the version: ${tip}`);
     assert.ok(!tip.includes("Dotnet:"), `no capitalised guess: ${tip}`);
   });

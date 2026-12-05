@@ -8,8 +8,7 @@
 import * as assert from 'node:assert';
 import {
     closeAllEditors,
-    setupLspTestSuite,
-    teardownLspTestSuite,
+    useLspTestSuite,
 } from "./test-helpers";
 
 // Import profiler decoration types for structural assertions.
@@ -34,17 +33,8 @@ import {
 } from '../../memory-decorations';
 
 
-let tmpDir = '';
-
 suite('Profiler — Decoration Modules', () => {
-    suiteSetup(async () => {
-        const { tmpDir: setupDir } = await setupLspTestSuite('lspui-profiler-dec-');
-        tmpDir = setupDir;
-    });
-
-    suiteTeardown(async () => {
-        await teardownLspTestSuite(tmpDir);
-    });
+    useLspTestSuite('lspui-profiler-dec-');
 
     teardown(async () => {
         await closeAllEditors();
@@ -165,14 +155,7 @@ suite('Profiler — Decoration Modules', () => {
 });
 
 suite('Profiler — Decoration Apply/Clear', () => {
-    suiteSetup(async () => {
-        const { tmpDir: setupDir } = await setupLspTestSuite('lspui-profiler-dec2-');
-        tmpDir = setupDir;
-    });
-
-    suiteTeardown(async () => {
-        await teardownLspTestSuite(tmpDir);
-    });
+    useLspTestSuite('lspui-profiler-dec2-');
 
     teardown(async () => {
         clearProfileDecorations();

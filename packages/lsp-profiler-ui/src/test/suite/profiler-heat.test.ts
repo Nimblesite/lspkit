@@ -9,8 +9,7 @@ import * as assert from 'node:assert';
 import {
     closeAllEditors,
     openSourceFile,
-    setupLspTestSuite,
-    teardownLspTestSuite,
+    useLspTestSuite,
 } from "./test-helpers";
 
 // Import profiler decoration types for structural assertions.
@@ -25,8 +24,6 @@ import {
 
 import { clearMemoryDecorations } from '../../memory-decorations';
 
-
-let tmpDir = '';
 
 /** The heat level `percentage` falls in, at the boundaries the decorations use. */
 function heatLevelOf(percentage: number): string {
@@ -46,14 +43,7 @@ function heatLevelOf(percentage: number): string {
 }
 
 suite('Profiler — Heat Level Classification', () => {
-    suiteSetup(async () => {
-        const { tmpDir: setupDir } = await setupLspTestSuite('lspui-profiler-heat-');
-        tmpDir = setupDir;
-    });
-
-    suiteTeardown(async () => {
-        await teardownLspTestSuite(tmpDir);
-    });
+    useLspTestSuite('lspui-profiler-heat-');
 
     test('critical heat level classification (>= 20%)', () => {
         const criticalLine: ProfileHotLine = {
@@ -142,14 +132,7 @@ suite('Profiler — Heat Level Classification', () => {
 });
 
 suite('Profiler — Decoration Contracts', () => {
-    suiteSetup(async () => {
-        const { tmpDir: setupDir } = await setupLspTestSuite('lspui-profiler-deco-');
-        tmpDir = setupDir;
-    });
-
-    suiteTeardown(async () => {
-        await teardownLspTestSuite(tmpDir);
-    });
+    const getTmpDir = useLspTestSuite('lspui-profiler-deco-');
 
     teardown(async () => {
         clearProfileDecorations();
@@ -158,7 +141,7 @@ suite('Profiler — Decoration Contracts', () => {
     });
 
     test('applyProfileDecorations with multiple files and varying percentages', async () => {
-        await openSourceFile(tmpDir, 'hot_module.py',
+        await openSourceFile(getTmpDir(), 'hot_module.py',
             'def hot_func():\n    x = 1\n    y = 2\n    z = x + y\n    return z\n');
 
         const result: ProfileResult = {
@@ -243,14 +226,7 @@ suite('Profiler — Decoration Contracts', () => {
 });
 
 suite('Profiler — Decoration Lifecycle', () => {
-    suiteSetup(async () => {
-        const { tmpDir: setupDir } = await setupLspTestSuite('lspui-profiler-deco2-');
-        tmpDir = setupDir;
-    });
-
-    suiteTeardown(async () => {
-        await teardownLspTestSuite(tmpDir);
-    });
+    const getTmpDir = useLspTestSuite('lspui-profiler-deco2-');
 
     teardown(async () => {
         clearProfileDecorations();
@@ -284,7 +260,7 @@ suite('Profiler — Decoration Lifecycle', () => {
     });
 
     test('decorations apply after opening file and survive re-application', async () => {
-        const { uri } = await openSourceFile(tmpDir, 'deco_survive.py',
+        const { uri } = await openSourceFile(getTmpDir(), 'deco_survive.py',
             'x = 1\ny = 2\nz = x + y\n');
 
         const result: ProfileResult = {

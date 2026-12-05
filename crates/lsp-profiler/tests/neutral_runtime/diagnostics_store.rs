@@ -1,5 +1,5 @@
 //! E2E tests for the service-side diagnostics store ([PROF-DIAGNOSTICS],
-//! [PROF-HOST-DIAGNOSTICS], [MEM-LIFETIME]).
+//! [PROF-HOST-DIAGNOSTICS], memory-lifetime).
 
 use lsp_profiler::ProfilerService;
 use lsp_profiler::wire::methods;

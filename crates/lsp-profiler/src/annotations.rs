@@ -3,7 +3,7 @@
 //!
 //! Populated from CPU reports and memory outcomes, keyed by session and file
 //! URI, and evicted whenever a session is cleared or the service shuts down
-//! ([MEM-LIFETIME]).
+//! (memory-lifetime).
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -58,12 +58,12 @@ impl AnnotationsStore {
         }
     }
 
-    /// Evict all annotations owned by `session_id` ([MEM-LIFETIME]).
+    /// Evict all annotations owned by `session_id` (memory-lifetime).
     pub(crate) fn clear_session(&self, session_id: &str) {
         drop(self.lock().remove(session_id));
     }
 
-    /// Evict all annotations across every session ([MEM-LIFETIME]).
+    /// Evict all annotations across every session (memory-lifetime).
     pub(crate) fn clear_all(&self) {
         self.lock().clear();
     }
@@ -278,3 +278,7 @@ impl ProfilerService {
             .replace(&result.memory_session_id, files);
     }
 }
+
+#[cfg(test)]
+#[path = "annotations_tests.rs"]
+mod tests;

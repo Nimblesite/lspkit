@@ -4,7 +4,7 @@
 //! Keeps the current profiler diagnostics keyed by session and URI so hosts
 //! can merge them into `textDocument/publishDiagnostics` or pull diagnostics
 //! whenever [`crate::ProfilerEvents::diagnostics_changed`] fires. Clearing a
-//! session or shutting down evicts every entry ([MEM-LIFETIME]).
+//! session or shutting down evicts every entry (memory-lifetime).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -133,7 +133,7 @@ impl ProfilerService {
     }
 
     /// Clear every stored diagnostic across all sessions and notify the host
-    /// ([PROF-DIAGNOSTICS], [MEM-LIFETIME]).
+    /// ([PROF-DIAGNOSTICS], memory-lifetime).
     pub async fn clear_all_diagnostics(&self) {
         self.inner.annotations.clear_all();
         let changed = self.inner.diagnostics.clear_all();

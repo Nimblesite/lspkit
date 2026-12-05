@@ -1,4 +1,4 @@
-//! Unit tests for [`super::DiagnosticsStore`] ([PROF-DIAGNOSTICS], [MEM-LIFETIME]).
+//! Unit tests for [`super::DiagnosticsStore`] ([PROF-DIAGNOSTICS], memory-lifetime).
 
 use super::DiagnosticsStore;
 use crate::wire::{DiagnosticLevel, FileDiagnostics, ProfilerDiagnostic};

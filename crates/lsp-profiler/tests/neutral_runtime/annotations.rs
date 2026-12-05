@@ -1,5 +1,5 @@
 //! E2E tests for `ProfilerService::{inlay_hints, code_lenses, code_actions}`
-//! ([PROF-LSP-HINTS], [PROF-LSP-LENSES], [PROF-LSP-ACTIONS], [MEM-LIFETIME]).
+//! ([PROF-LSP-HINTS], [PROF-LSP-LENSES], [PROF-LSP-ACTIONS], memory-lifetime).
 
 use lsp_profiler::ProfilerService;
 use lsp_profiler::wire::methods;

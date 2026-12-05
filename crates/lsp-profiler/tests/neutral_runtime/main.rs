@@ -12,6 +12,7 @@ mod diagnostics_store;
 mod footprint;
 mod memory;
 mod memory_capture;
+mod open_artifact;
 mod output_dir;
 mod process_list;
 mod runtime;

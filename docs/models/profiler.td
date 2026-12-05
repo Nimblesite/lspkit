@@ -778,3 +778,19 @@ type MemoryIngestParams {
   # Raw output of an evaluated script.
   output: String
 }
+
+# Parameters of `lspProfiler/openArtifact` ([PROF-EXPORT]).
+type OpenArtifactParams {
+  # Absolute path to an exported profiler artifact.
+  path: String
+  # Override whether to open externally; inferred from the artifact extension when absent.
+  external: Option<Bool>
+}
+
+# Result of `lspProfiler/openArtifact` ([PROF-EXPORT]).
+type OpenArtifactResult {
+  # The `file://` URI requested via `window/showDocument`.
+  uri: String
+  # Whether the client opened the document.
+  opened: Bool
+}

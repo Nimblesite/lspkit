@@ -10,8 +10,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use serde::Serialize;
-use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tracing::{debug, info};
 
@@ -33,13 +31,17 @@ use crate::wire::{
 };
 use crate::{cooperative, process};
 
+mod codec;
 #[cfg(test)]
 mod lifetime_tests;
 #[cfg(test)]
 mod memory_start_lifetime_tests;
 mod memory_steps;
+mod open_artifact;
 mod progress;
 mod session_cap;
+
+use codec::{encode, params, pid_of};
 
 /// Delivers server-to-client notifications for the host's transport.
 #[async_trait]
@@ -51,6 +53,16 @@ pub trait ProfilerEvents: Send + Sync + std::fmt::Debug {
     /// Hosts republish each named URI with their own diagnostics merged with
     /// [`ProfilerService::diagnostics_for`] ([PROF-HOST-DIAGNOSTICS]).
     async fn diagnostics_changed(&self, _uris: Vec<String>) {}
+
+    /// Request that the client open `uri` via `window/showDocument`
+    /// ([PROF-EXPORT]). Returns whether the client opened it.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the host cannot deliver the request.
+    async fn show_document(&self, _uri: &str, _external: bool) -> Result<bool, String> {
+        Ok(false)
+    }
 }
 
 /// Tunables of a service.
@@ -115,30 +127,6 @@ impl std::fmt::Debug for ProfilerService {
     }
 }
 
-/// Decode request parameters, treating `null` as an empty object.
-fn params<T: DeserializeOwned>(value: Value) -> Result<T, ProfilerError> {
-    let value = if value.is_null() {
-        Value::Object(serde_json::Map::new())
-    } else {
-        value
-    };
-    serde_json::from_value(value).map_err(|err| ProfilerError::InvalidParams(err.to_string()))
-}
-
-/// Encode a result.
-fn encode<T: Serialize>(value: &T) -> Result<Value, ProfilerError> {
-    serde_json::to_value(value)
-        .map_err(|err| ProfilerError::Other(format!("cannot encode result: {err}")))
-}
-
-/// A wire PID as `u32`.
-fn pid_of(pid: i64) -> Result<u32, ProfilerError> {
-    u32::try_from(pid)
-        .ok()
-        .filter(|p| *p > 0)
-        .ok_or_else(|| ProfilerError::InvalidParams(format!("invalid pid {pid}")))
-}
-
 impl ProfilerService {
     /// A service over `runtimes`. Output directories are created on demand when
     /// artifacts are written.
@@ -198,6 +186,7 @@ impl ProfilerService {
             methods::MEMORY_REFERENCES | methods::MEMORY_OBJECTS_BY_TYPE => {
                 encode(&self.memory_type_step(method, params(raw)?).await?)
             }
+            methods::OPEN_ARTIFACT => encode(&self.open_artifact(params(raw)?).await?),
             other => encode(&self.memory_step(other, params(raw)?).await?),
         }
     }

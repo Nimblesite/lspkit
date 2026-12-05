@@ -12,7 +12,7 @@ use crate::wire::methods;
 pub const COMMAND_NAMESPACE: &str = "lspProfiler";
 
 /// Every method the protocol exposes, in a stable order.
-const METHODS: [&str; 18] = [
+const METHODS: [&str; 19] = [
     methods::CAPABILITIES,
     methods::PROCESSES,
     methods::KILL,
@@ -30,6 +30,7 @@ const METHODS: [&str; 18] = [
     methods::MEMORY_GC_COLLECT,
     methods::MEMORY_STOP,
     methods::MEMORY_INGEST,
+    methods::OPEN_ARTIFACT,
     methods::CPU_PROGRESS,
 ];
 

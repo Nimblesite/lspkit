@@ -18,7 +18,8 @@
     "MEMORY_OBJECTS_BY_TYPE": "lspProfiler/memory/objectsByType",
     "MEMORY_GC_COLLECT": "lspProfiler/memory/gcCollect",
     "MEMORY_STOP": "lspProfiler/memory/stop",
-    "MEMORY_INGEST": "lspProfiler/memory/ingest"
+    "MEMORY_INGEST": "lspProfiler/memory/ingest",
+    "OPEN_ARTIFACT": "lspProfiler/openArtifact"
   },
   "errors": {
     "OTHER": -32000,

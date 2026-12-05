@@ -68,6 +68,8 @@ pub struct Recorder {
     events: Mutex<Vec<(String, Value)>>,
     /// Each `diagnostics_changed` URI batch.
     diag_changes: Mutex<Vec<Vec<String>>>,
+    /// Each `show_document(uri, external)` request.
+    shown_docs: Mutex<Vec<(String, bool)>>,
 }
 
 impl Recorder {
@@ -87,6 +89,14 @@ impl Recorder {
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
     }
+
+    /// Every `(uri, external)` passed to `show_document` so far.
+    pub fn shown_documents(&self) -> Vec<(String, bool)> {
+        self.shown_docs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
 }
 
 #[async_trait]
@@ -102,6 +112,14 @@ impl ProfilerEvents for Recorder {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         changes.push(uris);
+    }
+
+    async fn show_document(&self, uri: &str, external: bool) -> Result<bool, String> {
+        self.shown_docs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((uri.to_owned(), external));
+        Ok(true)
     }
 }
 

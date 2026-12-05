@@ -14,6 +14,7 @@ use serde_json::Value;
 use tracing::{debug, info};
 
 use crate::aggregate::HotspotConfig;
+use crate::annotations::AnnotationsStore;
 use crate::diagnostics::DiagnosticStyle;
 use crate::diagnostics_store::DiagnosticsStore;
 use crate::error::ProfilerError;
@@ -102,13 +103,15 @@ pub(crate) struct Inner {
     /// Memory tracking lifecycle and cross-snapshot scoring state.
     memory: MemorySessionManager,
     /// Diagnostic, threshold, and artifact-output settings for all requests.
-    config: ProfilerConfig,
+    pub(crate) config: ProfilerConfig,
     /// Host transport used to publish asynchronous profiler notifications.
     pub(crate) events: Arc<dyn ProfilerEvents>,
     /// Joins concurrent process-list requests onto one enumeration.
     processes: SharedProcessList,
     /// Per-URI profiler diagnostics kept for host publication ([PROF-DIAGNOSTICS]).
     pub(crate) diagnostics: DiagnosticsStore,
+    /// Per-URI inlay hints, code lenses and code actions ([PROF-LSP]).
+    pub(crate) annotations: AnnotationsStore,
 }
 
 /// The profiler of one language server. Cheap to clone.
@@ -150,6 +153,7 @@ impl ProfilerService {
                 events,
                 processes: SharedProcessList::default(),
                 diagnostics: DiagnosticsStore::default(),
+                annotations: AnnotationsStore::default(),
             }),
         }
     }
@@ -319,6 +323,7 @@ impl ProfilerService {
     ) -> Result<ProfileReport, ProfilerError> {
         let recorded = self.inner.cpu.stop(&request.session_id).await?;
         let report = self.report(&recorded);
+        self.record_cpu_annotations(&report);
         self.record_diagnostics(&report.session_id, &report.diagnostics)
             .await;
         Ok(report)
@@ -335,6 +340,7 @@ impl ProfilerService {
     ) -> Result<ProfileReport, ProfilerError> {
         let recorded = self.inner.cpu.snapshot(&request.session_id).await?;
         let report = self.report(&recorded);
+        self.record_cpu_annotations(&report);
         self.record_diagnostics(&report.session_id, &report.diagnostics)
             .await;
         Ok(report)

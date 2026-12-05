@@ -158,6 +158,7 @@ impl ProfilerService {
             .memory
             .ingest(&request.memory_session_id, &request.output)
             .await?;
+        self.record_memory_annotations(&result);
         self.record_diagnostics(&result.memory_session_id, &result.diagnostics)
             .await;
         Ok(result)
@@ -179,6 +180,7 @@ impl ProfilerService {
             },
             MemoryAction::Payload(payload) => {
                 let result = self.inner.memory.apply(session_id, payload).await?;
+                self.record_memory_annotations(&result);
                 self.record_diagnostics(&result.memory_session_id, &result.diagnostics)
                     .await;
                 MemoryStep::Completed { result }

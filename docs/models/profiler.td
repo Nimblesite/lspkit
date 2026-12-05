@@ -794,3 +794,39 @@ type OpenArtifactResult {
   # Whether the client opened the document.
   opened: Bool
 }
+
+# An end-of-line inlay hint for a hot line or allocation site ([PROF-LSP-HINTS]).
+type ProfilerInlayHint {
+  # Zero-based source line.
+  line: Int
+  # Short label shown at the end of the line, e.g. "12.4% CPU".
+  label: String
+  # Full numbers shown in the hover tooltip.
+  tooltip: String
+}
+
+# A code lens on a hot function or growing/leaking type ([PROF-LSP-LENSES]).
+type ProfilerCodeLens {
+  # Zero-based source line.
+  line: Int
+  # Summary label shown above the definition.
+  title: String
+  # Protocol method key invoked when the lens is clicked.
+  command: String
+  # JSON-encoded command argument, when applicable.
+  arguments: Option<String>
+}
+
+# A follow-up code action attached to a profiler diagnostic ([PROF-LSP-ACTIONS]).
+type ProfilerCodeAction {
+  # Zero-based source line.
+  line: Int
+  # Action title offered to the user.
+  title: String
+  # Protocol method key invoked when the action runs.
+  command: String
+  # JSON-encoded command argument, when applicable.
+  arguments: Option<String>
+  # Diagnostic code this action attaches to.
+  diagnostic_code: String
+}

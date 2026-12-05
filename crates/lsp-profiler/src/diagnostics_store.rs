@@ -127,6 +127,7 @@ impl ProfilerService {
     /// Clear all stored diagnostics for `session_id` and notify the host of
     /// every affected URI ([PROF-DIAGNOSTICS]).
     pub async fn clear_diagnostics(&self, session_id: &str) {
+        self.inner.annotations.clear_session(session_id);
         let changed = self.inner.diagnostics.clear_session(session_id);
         self.notify_diagnostics_changed(changed).await;
     }
@@ -134,6 +135,7 @@ impl ProfilerService {
     /// Clear every stored diagnostic across all sessions and notify the host
     /// ([PROF-DIAGNOSTICS], [MEM-LIFETIME]).
     pub async fn clear_all_diagnostics(&self) {
+        self.inner.annotations.clear_all();
         let changed = self.inner.diagnostics.clear_all();
         self.notify_diagnostics_changed(changed).await;
     }

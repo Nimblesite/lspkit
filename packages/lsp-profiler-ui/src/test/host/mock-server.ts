@@ -341,6 +341,9 @@ function handle(method: string, params: Record<string, unknown>): unknown {
     case METHODS.MEMORY_INGEST: {
       return { memory_session_id: params.memory_session_id, outcome: { kind: "Snapshot", snapshot: snapshot(1), timeline: [], trending_upward: false }, diagnostics: [] };
     }
+    case METHODS.OPEN_ARTIFACT: {
+      return { uri: `file://${String(params.path)}`, opened: true };
+    }
     default: {
       return memoryStep(method, String(params.memory_session_id));
     }

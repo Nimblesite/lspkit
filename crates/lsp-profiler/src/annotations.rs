@@ -92,6 +92,11 @@ fn file_uri(path: &str) -> Option<String> {
     lspkit::path::path_to_uri(Path::new(path)).ok()
 }
 
+/// Resolve an optional `(file, 1-based line)` pair into `(uri, 0-based line)`.
+fn located_uri(file: Option<&str>, line: Option<i64>) -> Option<(String, i64)> {
+    Some((file_uri(file?)?, zero_based(line?)))
+}
+
 /// Build annotations for a CPU report ([PROF-LSP-HINTS], [PROF-LSP-LENSES],
 /// [PROF-LSP-ACTIONS]).
 fn from_cpu_report(report: &ProfileReport, style: &DiagnosticStyle) -> SessionAnnotations {
@@ -145,15 +150,12 @@ fn add_hot_function(
     func: &HotFunction,
     flamegraph_path: Option<&str>,
 ) {
-    let (Some(file), Some(line)) = (func.file.as_deref(), func.line) else {
-        return;
-    };
-    let Some(uri) = file_uri(file) else {
+    let Some((uri, zero)) = located_uri(func.file.as_deref(), func.line) else {
         return;
     };
     let arguments = flamegraph_path.map(|path| json!({ "path": path }).to_string());
     files.entry(uri).or_default().lenses.push(ProfilerCodeLens {
-        line: zero_based(line),
+        line: zero,
         title: format!(
             "{:.1}% CPU ({:.1}% self, {} samples)",
             func.percentage, func.self_percentage, func.samples
@@ -189,15 +191,12 @@ fn from_memory_result(result: &MemoryResult, style: &DiagnosticStyle) -> Session
 
 /// Record one located allocation site's end-of-line inlay hint.
 fn add_allocation_hint(files: &mut SessionAnnotations, site: &AllocationSite) {
-    let (Some(file), Some(line)) = (site.file.as_deref(), site.line) else {
-        return;
-    };
-    let Some(uri) = file_uri(file) else {
+    let Some((uri, zero)) = located_uri(site.file.as_deref(), site.line) else {
         return;
     };
     let formatted = format_bytes(u64::try_from(site.size_bytes).unwrap_or(0));
     files.entry(uri).or_default().hints.push(ProfilerInlayHint {
-        line: zero_based(line),
+        line: zero,
         label: formatted.clone(),
         tooltip: format!("Allocation site: {formatted} ({} objects)", site.count),
     });
@@ -210,14 +209,10 @@ fn add_leak_annotations(
     leak: &SuspectedLeak,
     code: &str,
 ) {
-    let (Some(file), Some(line)) = (leak.file.as_deref(), leak.line) else {
-        return;
-    };
-    let Some(uri) = file_uri(file) else {
+    let Some((uri, zero)) = located_uri(leak.file.as_deref(), leak.line) else {
         return;
     };
     let entry = files.entry(uri).or_default();
-    let zero = zero_based(line);
     let growth = format_bytes(u64::try_from(leak.size_growth).unwrap_or(0));
     let label = leak.type_name.as_deref().unwrap_or("allocation");
     let args = Some(json!({ "memory_session_id": session_id, "type_name": label }).to_string());

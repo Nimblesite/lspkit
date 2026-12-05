@@ -151,3 +151,7 @@ impl ProfilerService {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "diagnostics_store_tests.rs"]
+mod tests;

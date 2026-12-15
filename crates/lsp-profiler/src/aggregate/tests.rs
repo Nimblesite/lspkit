@@ -30,6 +30,11 @@ fn stats<'a>(data: &'a ProfileData, file: &str, name: &str) -> Option<&'a Functi
     })
 }
 
+fn line_samples(data: &ProfileData, file: &str, line: i64) -> Option<u64> {
+    let hits = data.line_hits.get(file)?.get(&line)?;
+    Some(hits.samples)
+}
+
 // [PROF-AGGREGATION-LOGIC] Leaf gets self samples; every frame gets an
 // inclusive count and a line hit.
 #[test]
@@ -42,13 +47,10 @@ fn ingest_single_trace_counts_correctly() {
     ];
     ingest(&mut data, &tick(1, true, stack));
     assert_eq!(data.total_samples, 1);
-    assert_eq!(
-        data.line_hits.get("src/a.py").and_then(|m| m.get(&10)),
-        Some(&1)
-    );
-    let leaf = stats(&data, "src/a.py", "leaf_fn").map(|s| (s.total_samples, s.self_samples));
+    assert_eq!(line_samples(&data, "src/a.py", 10), Some(1));
+    let leaf = stats(&data, "src/a.py", "leaf_fn").map(|s| (s.total.samples, s.leaf.samples));
     assert_eq!(leaf, Some((1, 1)));
-    let caller = stats(&data, "src/a.py", "caller_fn").map(|s| (s.total_samples, s.self_samples));
+    let caller = stats(&data, "src/a.py", "caller_fn").map(|s| (s.total.samples, s.leaf.samples));
     assert_eq!(caller, Some((1, 0)));
     let root_first: Vec<&str> = data
         .thread_stacks
@@ -80,10 +82,7 @@ fn idle_traces_skipped_when_not_included() {
         true,
         &KeepAllFrames,
     );
-    assert_eq!(
-        data.line_hits.get("src/a.py").and_then(|m| m.get(&10)),
-        Some(&1)
-    );
+    assert_eq!(line_samples(&data, "src/a.py", 10), Some(1));
 }
 
 // [PROF-AGGREGATION-LOGIC] Recursion counts once per sample, so no share
@@ -98,12 +97,9 @@ fn recursive_stack_counts_inclusive_totals_once_per_sample() {
         frame("main", "main.py", 1),
     ];
     ingest(&mut data, &tick(1, true, stack));
-    let topo = stats(&data, "src/a.py", "build_topo").map(|s| (s.total_samples, s.self_samples));
+    let topo = stats(&data, "src/a.py", "build_topo").map(|s| (s.total.samples, s.leaf.samples));
     assert_eq!(topo, Some((1, 1)), "one sample credits one inclusive count");
-    assert_eq!(
-        data.line_hits.get("src/a.py").and_then(|m| m.get(&101)),
-        Some(&1)
-    );
+    assert_eq!(line_samples(&data, "src/a.py", 101), Some(1));
     let config = HotspotConfig {
         function_threshold_pct: 0.0,
         ..HotspotConfig::default()
@@ -232,7 +228,7 @@ fn threads_sharing_a_function_in_one_tick_count_it_once() {
         &SampleBatch::new(vec![thread(1, "work"), thread(2, "other")]),
     );
     assert_eq!(data.total_samples, 2);
-    let counts = |name| stats(&data, "src/a.py", name).map(|s| (s.total_samples, s.self_samples));
+    let counts = |name| stats(&data, "src/a.py", name).map(|s| (s.total.samples, s.leaf.samples));
     assert_eq!(
         counts("start"),
         Some((2, 0)),
@@ -245,10 +241,11 @@ fn threads_sharing_a_function_in_one_tick_count_it_once() {
     );
     assert_eq!(counts("other"), Some((1, 1)));
     assert_eq!(
-        data.line_hits
-            .get("src/a.py")
-            .map(|lines| (lines.get(&1), lines.get(&7))),
-        Some((Some(&2), Some(&2))),
+        (
+            line_samples(&data, "src/a.py", 1),
+            line_samples(&data, "src/a.py", 7)
+        ),
+        (Some(2), Some(2)),
         "a line counts once per tick"
     );
     let config = HotspotConfig {
@@ -287,4 +284,70 @@ fn hot_functions_break_equal_totals_by_self_samples_then_name() {
         .map(|hot| hot.name)
         .collect();
     assert_eq!(order, vec!["spin", "main", "alpha", "zeta"]);
+}
+
+/// A sampler that ticks `ticks` times while `name` runs, each tick `gap_secs`
+/// after the last.
+fn run_stage(data: &mut ProfileData, name: &str, ticks: u32, gap_secs: f64) {
+    for _ in 0..ticks {
+        let mut batch = tick(
+            1,
+            true,
+            vec![frame(name, "stages.fs", 2), frame("main", "stages.fs", 1)],
+        );
+        batch.weight_secs = Some(gap_secs);
+        ingest(data, &batch);
+    }
+}
+
+// [PROF-AGGREGATION-LOGIC] A share is time, not a tick count. A loaded machine
+// slows the sampler, so equal stages get unequal tick counts; each tick's weight
+// says how long it stands for, and the stages must still come out equal.
+#[test]
+fn shares_are_time_even_when_the_sampler_slows_down() {
+    let mut data = ProfileData::default();
+    run_stage(&mut data, "fast_sampled", 1500, 0.002);
+    run_stage(&mut data, "slow_sampled", 500, 0.006);
+    run_stage(&mut data, "short", 750, 0.002);
+    let hot = data.hot_functions(&HotspotConfig::default());
+    let of = |name: &str| hot.iter().find(|f| f.name == name);
+    for (name, samples, share) in [
+        ("main", 2750, 100.0),
+        ("fast_sampled", 1500, 40.0),
+        ("slow_sampled", 500, 40.0),
+        ("short", 750, 20.0),
+    ] {
+        let function = of(name);
+        assert_eq!(function.map(|f| f.samples), Some(samples), "{name} ticks");
+        assert!(
+            function.is_some_and(|f| (f.percentage - share).abs() < 1e-6),
+            "{name} ran for {share}% of the time: {function:?}"
+        );
+    }
+    assert_eq!(
+        hot.last().map(|f| f.name.as_str()),
+        Some("short"),
+        "the stage with the least time ranks last, though not fewest ticks"
+    );
+    let lines = data.hot_lines(&HotspotConfig::default());
+    assert_eq!(lines.first().map(|l| (l.line, l.samples)), Some((1, 2750)));
+    assert!(lines.iter().all(|l| l.percentage <= 100.0));
+}
+
+// [PROF-AGGREGATION-LOGIC] A weight that is no duration falls back to the
+// session's interval, so one bad tick cannot poison every share.
+#[test]
+fn a_weight_that_is_no_duration_counts_as_one_interval() {
+    for bad in [f64::NAN, f64::INFINITY, 0.0, -1.0] {
+        let mut data = ProfileData::default();
+        run_stage(&mut data, "good", 1, 0.01);
+        run_stage(&mut data, "bad", 1, bad);
+        let shares: Vec<f64> = data
+            .hot_functions(&HotspotConfig::default())
+            .iter()
+            .filter(|f| f.name != "main")
+            .map(|f| f.percentage)
+            .collect();
+        assert_eq!(shares, vec![50.0, 50.0], "weight {bad}");
+    }
 }

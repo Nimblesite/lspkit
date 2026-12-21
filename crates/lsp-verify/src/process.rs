@@ -36,11 +36,16 @@ impl CheckTarget {
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
-        let stem = paths::file_stem(original).unwrap_or_else(|| "scratch".to_owned());
+        let stem: String = paths::file_stem(original)
+            .unwrap_or_default()
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+            .take(64)
+            .collect();
         let pid = std::process::id();
         let scratch =
             std::env::temp_dir().join(format!("lsp_verify_{stem}_{pid}_{stamp}.{extension}"));
-        std::fs::write(&scratch, text).map_err(|err| {
+        write_private(&scratch, text).map_err(|err| {
             VerifyError::Other(format!(
                 "failed writing scratch {}: {err}",
                 scratch.display()
@@ -64,6 +69,17 @@ impl Drop for CheckTarget {
             drop(std::fs::remove_file(path));
         }
     }
+}
+
+/// Create `path` exclusively (never through an existing file or planted symlink) and,
+/// on Unix, readable only by the owner: unsaved buffers may hold secrets.
+fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write as _;
+    let mut options = std::fs::OpenOptions::new();
+    let _ = options.write(true).create_new(true);
+    #[cfg(unix)]
+    let _ = std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)?.write_all(text.as_bytes())
 }
 
 /// Captured stdout, stderr, exit status, and wall-clock duration of one subprocess run.

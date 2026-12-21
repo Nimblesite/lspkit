@@ -279,7 +279,9 @@ impl VerificationService {
         let run_gen = self.begin_run(&key);
         let result = backend.verify_file(&ctx, params).await;
         match result {
-            Ok(report) => {
+            Ok(mut report) => {
+                // Stored under the key `begin_run` used, however the backend spells it.
+                report.file_path.clone_from(&key);
                 let (stored, ws_snapshot) = self.finish_run(report, run_gen);
                 if let Some(ws) = ws_snapshot.filter(|_| notify) {
                     self.events.on_state_changed(&ws);

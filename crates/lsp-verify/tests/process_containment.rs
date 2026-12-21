@@ -132,3 +132,36 @@ async fn output_at_the_cap_is_kept_whole() {
     assert!(out.stdout.bytes().all(|byte| byte == b'a'));
     assert_eq!(out.stderr, "err");
 }
+
+#[test]
+fn unsaved_buffers_go_to_private_sanitized_scratch_files() {
+    use std::os::unix::fs::PermissionsExt;
+
+    use lsp_verify::process::CheckTarget;
+
+    let original = Path::new("/ws/my book$(rm -rf).muro");
+    let target = CheckTarget::prepare(original, Some("secret := 1\n"), "muro").expect("scratch");
+    let path = match &target {
+        CheckTarget::Scratch(path) => path.clone(),
+        CheckTarget::Disk(path) => path.join("unsaved text must use a scratch file"),
+    };
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .expect("utf-8 name");
+    assert!(name.starts_with("lsp_verify_mybookrmrf_"), "{name}");
+    assert_eq!(path.extension().and_then(|e| e.to_str()), Some("muro"));
+    let mode = std::fs::metadata(&path)
+        .expect("scratch exists")
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o600, "owner-only");
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("read"),
+        "secret := 1\n"
+    );
+    drop(target);
+    assert!(!path.exists(), "scratch removed on drop");
+    let disk = CheckTarget::prepare(original, None, "muro").expect("disk");
+    assert!(matches!(disk, CheckTarget::Disk(ref p) if p == original));
+}

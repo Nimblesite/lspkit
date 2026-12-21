@@ -1,6 +1,8 @@
 //! End-to-end and contract tests for `lsp-verify` ([LSP-VERIFY-TESTING], [LSP-VERIFY-LIFETIMES]).
 
 mod common;
+#[path = "common/lean_tool.rs"]
+mod lean_tool;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -284,10 +286,7 @@ fn obligation_badges_lean_fallback_and_path_scanner_behave_cleanly() {
 
 #[tokio::test]
 async fn real_lean4_e2e_verifies_proved_sorry_axiom_failed_and_stale_retirement() {
-    let extra = paths::default_tool_dirs();
-    if paths::find_command("lean", &extra).is_none() {
-        return;
-    }
+    let _lean = lean_tool::require("lean");
 
     let tmp = tempfile::tempdir().expect("tempdir");
     let lean_file = tmp.path().join("VerifyDemo.lean");

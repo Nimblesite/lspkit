@@ -5,11 +5,14 @@
     reason = "tests fail loudly on fixture setup errors"
 )]
 
+#[path = "common/lean_tool.rs"]
+mod lean_tool;
+
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use lsp_verify::wire::{UnknownReason, Verdict, VerificationFileReport, VerifyFileParams};
-use lsp_verify::{NoopEvents, VerificationService, paths};
+use lsp_verify::{NoopEvents, VerificationService};
 
 const AXIOM: Verdict = Verdict::Unknown {
     reason: UnknownReason::AxiomDependency,
@@ -34,8 +37,8 @@ theorem native : 10 < 20 := by native_decide
 theorem _root_.rooted : 3 = 3 := rfl
 ";
 
-async fn verify(content: &str) -> Option<VerificationFileReport> {
-    let _lean = paths::find_command("lean", &paths::default_tool_dirs())?;
+async fn verify(content: &str) -> VerificationFileReport {
+    let _lean = lean_tool::require("lean");
     let tmp = tempfile::tempdir().expect("tempdir");
     let file = tmp.path().join("Audit.lean");
     std::fs::write(&file, content).expect("write lean fixture");
@@ -49,7 +52,7 @@ async fn verify(content: &str) -> Option<VerificationFileReport> {
         timeout_secs: Some(60),
         generate_tests: None,
     };
-    Some(svc.verify_file(&params).await.expect("real lean verify"))
+    svc.verify_file(&params).await.expect("real lean verify")
 }
 
 fn by_name(report: &VerificationFileReport) -> BTreeMap<String, Verdict> {
@@ -62,9 +65,7 @@ fn by_name(report: &VerificationFileReport) -> BTreeMap<String, Verdict> {
 
 #[tokio::test]
 async fn custom_and_native_axioms_are_never_proved() {
-    let Some(report) = verify(SOURCE).await else {
-        return;
-    };
+    let report = verify(SOURCE).await;
     let verdicts = by_name(&report);
     assert_eq!(verdicts.get("Magic"), Some(&AXIOM), "{verdicts:?}");
     assert_eq!(
@@ -87,9 +88,7 @@ async fn custom_and_native_axioms_are_never_proved() {
 
 #[tokio::test]
 async fn standard_axioms_and_scoped_names_are_proved() {
-    let Some(report) = verify(SOURCE).await else {
-        return;
-    };
+    let report = verify(SOURCE).await;
     let verdicts = by_name(&report);
     for name in ["clean", "deep", "classical", "priv", "rooted"] {
         assert_eq!(
@@ -108,11 +107,7 @@ async fn standard_axioms_and_scoped_names_are_proved() {
 
 #[tokio::test]
 async fn audit_lines_never_mask_real_errors_or_holes() {
-    let Some(report) =
-        verify("theorem bad : 1 + 1 = 3 := rfl\ntheorem hole : 1 = 1 := sorry").await
-    else {
-        return;
-    };
+    let report = verify("theorem bad : 1 + 1 = 3 := rfl\ntheorem hole : 1 = 1 := sorry").await;
     let verdicts = by_name(&report);
     assert_eq!(verdicts.get("bad"), Some(&Verdict::Failed), "{verdicts:?}");
     assert_eq!(

@@ -223,14 +223,11 @@ impl VerificationService {
     pub async fn detect_tools(&self, params: &DetectToolsParams) -> ToolDetectionReport {
         let ctx = self.context_with_root(params.workspace_root.as_deref());
         let backends = self.backends_snapshot();
+        let scanned = scan_by_backend(ctx.workspace_root.as_deref(), &backends).await;
         let mut tools = Vec::with_capacity(backends.len());
         let mut active = Vec::new();
-        for backend in backends {
+        for (backend, detected_files) in backends.into_iter().zip(scanned) {
             let info = backend.info(&ctx).await;
-            let detected_files = match &ctx.workspace_root {
-                Some(root) => paths::scan_workspace_files(root, |path| backend.handles_file(path)),
-                None => Vec::new(),
-            };
             let explicit = ctx.config.verifiers.iter().any(|v| v == &info.id);
             if explicit || !detected_files.is_empty() {
                 active.push(info.id.clone());
@@ -297,8 +294,8 @@ impl VerificationService {
             VerifyError::InvalidParams("workspace_root is required for verifyWorkspace".to_owned())
         })?;
         let backends = self.select_workspace_backends(&ctx, params.verifier_ids.as_deref());
-        for backend in backends {
-            let files = paths::scan_workspace_files(&root, |path| backend.handles_file(path));
+        let scanned = scan_by_backend(Some(&root), &backends).await;
+        for (backend, files) in backends.into_iter().zip(scanned) {
             for file in files {
                 let file_params = VerifyFileParams {
                     file_path: file,
@@ -467,4 +464,38 @@ fn decode_optional_params<T: DeserializeOwned>(value: Value) -> Result<T, Verify
 /// Serialize a command result into JSON.
 fn serialize_result<T: serde::Serialize>(value: &T) -> Result<Value, VerifyError> {
     serde_json::to_value(value).map_err(|err| VerifyError::Other(err.to_string()))
+}
+
+/// One bounded workspace walk, off the async runtime, split into each backend's files
+/// (aligned with `backends`). No root, or a failed walk, finds nothing.
+async fn scan_by_backend(
+    root: Option<&Path>,
+    backends: &[Arc<dyn VerifierBackend>],
+) -> Vec<Vec<String>> {
+    let files = match root {
+        Some(root) => {
+            let (root, walkers) = (root.to_path_buf(), backends.to_vec());
+            tokio::task::spawn_blocking(move || {
+                paths::scan_workspace_files(&root, |path| {
+                    walkers.iter().any(|backend| backend.handles_file(path))
+                })
+            })
+            .await
+            .unwrap_or_else(|err| {
+                tracing::warn!(error = %err, "workspace proof-file scan failed");
+                Vec::new()
+            })
+        }
+        None => Vec::new(),
+    };
+    backends
+        .iter()
+        .map(|backend| {
+            files
+                .iter()
+                .filter(|file| backend.handles_file(Path::new(file)))
+                .cloned()
+                .collect()
+        })
+        .collect()
 }

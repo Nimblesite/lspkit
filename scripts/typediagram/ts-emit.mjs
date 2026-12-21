@@ -81,7 +81,14 @@ export function decorateTs(raw, docs) {
 }
 
 /** TypeScript constants for the method table and error codes. */
-export function tsConstants(table) {
+export function tsConstants(
+  table,
+  meta = {
+    label: "lsp-profiler",
+    methodsCitation: "PROF-WIRE-METHODS",
+    errorsCitation: "PROF-ERRORS",
+  },
+) {
   const methods = Object.entries(table.methods)
     .map(([name, value]) => `  ${name}: "${value}",`)
     .join("\n");
@@ -89,10 +96,10 @@ export function tsConstants(table) {
     .map(([name, value]) => `  ${name}: ${value},`)
     .join("\n");
   return [
-    "/** JSON-RPC method names of the lsp-profiler protocol. [PROF-WIRE-METHODS] */",
+    `/** JSON-RPC method names of the ${meta.label} protocol. [${meta.methodsCitation}] */`,
     `export const METHODS = {\n${methods}\n} as const;`,
     "",
-    "/** JSON-RPC error codes of the lsp-profiler protocol. [PROF-ERRORS] */",
+    `/** JSON-RPC error codes of the ${meta.label} protocol. [${meta.errorsCitation}] */`,
     `export const ERROR_CODES = {\n${errors}\n} as const;`,
   ].join("\n");
 }

@@ -80,7 +80,14 @@ export function decorateRust(raw, docs) {
 }
 
 /** Rust constants for the method table and error codes. */
-export function rustConstants(table) {
+export function rustConstants(
+  table,
+  meta = {
+    label: "lsp-profiler",
+    methodsCitation: "PROF-WIRE-METHODS",
+    errorsCitation: "PROF-ERRORS",
+  },
+) {
   const methods = Object.entries(table.methods).map(
     ([name, value]) => `    /// \`${value}\`\n    pub const ${name}: &str = "${value}";`,
   );
@@ -88,12 +95,12 @@ export function rustConstants(table) {
     ([name, value]) => `    /// JSON-RPC error code \`${value}\`.\n    pub const ${name}: i64 = ${value};`,
   );
   return [
-    "/// JSON-RPC method names of the lsp-profiler protocol. [PROF-WIRE-METHODS]",
+    `/// JSON-RPC method names of the ${meta.label} protocol. [${meta.methodsCitation}]`,
     "pub mod methods {",
     ...methods,
     "}",
     "",
-    "/// JSON-RPC error codes of the lsp-profiler protocol. [PROF-ERRORS]",
+    `/// JSON-RPC error codes of the ${meta.label} protocol. [${meta.errorsCitation}]`,
     "pub mod error_codes {",
     ...errors,
     "}",

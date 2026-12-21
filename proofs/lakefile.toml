@@ -1,0 +1,6 @@
+name = "lsp-verify-proofs"
+version = "0.1.0"
+defaultTargets = ["VerificationState"]
+
+[[lean_lib]]
+name = "VerificationState"

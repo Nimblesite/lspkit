@@ -47,6 +47,13 @@ jobs:
       - name: Install typeDiagram
         run: npm install -g typediagram@0.11.0
 
+      - name: Set up Lean (proofs/lean-toolchain)
+        uses: leanprover/lean-action@fe408643ea7367d8c0404a8be3975bb145f5fb64 # v1.7.0
+        with:
+          lake-package-directory: proofs
+          build: "false"
+          auto-config: "false"
+
       # Rust-aware cache: registry + git + target/ with built-in restore-keys,
       # rustc-version-aware key, and target/ cleanup before save (avoids bloat).
       # Survives Cargo.toml dev-dep changes via partial restore, unlike the
@@ -69,15 +76,22 @@ jobs:
       - name: Format check
         run: make fmt CHECK=1
 
+      # [LSP-VERIFY-PROOFS] Build Lean proofs and fail CI on any Lean <-> JSON table drift.
+      - name: Verify Lean 4 proofs and conformance table
+        run: make _verify_lean_check
+
       # [WEB-ACCESS-PROSE] Static-site regression; no browser download or service.
       - name: Website
         run: make website-test
 
-      - name: Profiler source path regressions
+      - name: Profiler and verifier UI install & path regressions
         run: |
           npm ci --prefix packages/lsp-profiler-ui
           npm run build --prefix packages/lsp-profiler-ui
           npm run test:paths --prefix packages/lsp-profiler-ui
+          npm ci --prefix packages/lsp-verify-ui
+          npm run build --prefix packages/lsp-verify-ui
+          npm run test:unit --prefix packages/lsp-verify-ui
 
       - name: Lint
         run: make lint

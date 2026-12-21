@@ -1,0 +1,21 @@
+{
+  "_doc": "Implements [LSP-VERIFY-WIRE-METHODS]. Single source of truth for the JSON-RPC method names and error codes of the lsp-verify protocol. scripts/typediagram/generate.mjs emits these as Rust constants (crates/lsp-verify/src/wire_generated.rs) and TypeScript constants (packages/lsp-verify-ui/src/wire-generated.ts).",
+  "methods": {
+    "CAPABILITIES": "lspVerify/capabilities",
+    "DETECT_TOOLS": "lspVerify/detectTools",
+    "VERIFY_FILE": "lspVerify/verifyFile",
+    "VERIFY_WORKSPACE": "lspVerify/verifyWorkspace",
+    "GENERATE_TESTS": "lspVerify/generateTests",
+    "STATE_CHANGED": "lspVerify/stateChanged"
+  },
+  "errors": {
+    "OTHER": -32010,
+    "VERIFIER_NOT_FOUND": -32011,
+    "TOOL_MISSING": -32012,
+    "CAPABILITY_UNSUPPORTED": -32013,
+    "TIMEOUT": -32014,
+    "UNTRUSTED_WORKSPACE": -32015,
+    "INVALID_PARAMS": -32602,
+    "REQUEST_CANCELLED": -32800
+  }
+}

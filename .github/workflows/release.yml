@@ -96,6 +96,7 @@ jobs:
       - name: Install npm packages (frozen)
         run: |
           npm ci --prefix packages/lsp-profiler-ui
+          npm ci --prefix packages/lsp-verify-ui
 
       # Stamp the tag into every version carrier (Cargo.toml, package.json,
       # *.csproj, build-info.json) in the runner working tree only. The tagged
@@ -128,6 +129,7 @@ jobs:
       - name: npm audit (runtime dependencies)
         run: |
           npm audit --omit=dev --audit-level=high --prefix packages/lsp-profiler-ui
+          npm audit --omit=dev --audit-level=high --prefix packages/lsp-verify-ui
 
       # The wire model is gitignored; generate it so the packaged lsp-profiler
       # crate ships `src/wire_generated.rs`. [PROF-WIRE-GEN] [PROF-WIRE-PACKAGED]
@@ -150,6 +152,8 @@ jobs:
           set -euo pipefail
           npm run build --prefix packages/lsp-profiler-ui
           npm pack ./packages/lsp-profiler-ui --pack-destination "${DIST}"
+          npm run build --prefix packages/lsp-verify-ui
+          npm pack ./packages/lsp-verify-ui --pack-destination "${DIST}"
 
       # One CycloneDX SBOM over everything lspkit ships; .github/syft.yaml
       # leaves out build tools and intermediate output. syft looks npm licenses
@@ -235,6 +239,7 @@ jobs:
           for crate in \
             lspkit \
             lsp-profiler \
+            lsp-verify \
             lspkit-server; do
             bash scripts/cargo-publish-or-skip.sh "${crate}"
           done

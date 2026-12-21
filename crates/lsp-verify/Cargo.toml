@@ -1,0 +1,28 @@
+[package]
+name = "lsp-verify"
+description = "Verifier-neutral formal verification engine for language servers: formally proved verdict/freshness aggregation, bounded subprocess containment, Muro and Lean 4 batch adapters, and one JSON-RPC protocol any editor can drive."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords = ["verification", "formal-verification", "lsp", "lean", "muro"]
+categories = ["development-tools"]
+include = ["src/**/*", "build.rs", "LICENSE-MIT"]
+build = "build.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+lspkit.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -12,6 +12,7 @@
 //! - Multi-root [`workspace::Workspace`] tracking.
 //! - [`live`] file watching, debouncing and analysis scheduling.
 //! - `mcp` — an MCP adapter for the same engine (`mcp` feature).
+//! - [`verify`] — the formal verification engine ([LSP-VERIFY]).
 //!
 //! All routing happens against an [`lspkit::EngineApi`] + [`lspkit::vfs::Vfs`]
 //! pair the consumer supplies. This is the L1 toolkit crate and depends only
@@ -26,9 +27,9 @@ pub mod live;
 pub mod mcp;
 pub mod outbound;
 pub mod progress;
-#[cfg(feature = "pull")]
 pub mod pull;
 pub mod reply;
+pub mod verify;
 pub mod workspace;
 
 /// `file://` ↔ `PathBuf` conversion; lives in `lspkit::path`. [PATH-CENTRAL]

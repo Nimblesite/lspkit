@@ -1,6 +1,5 @@
 //! The pull store's `Debug` output tracks its live snapshot revision and never exposes
 //! analysis state. [LSP-PULL-SALSA]
-#![cfg(feature = "pull")]
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Barrier};

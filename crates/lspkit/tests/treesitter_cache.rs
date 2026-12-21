@@ -1,7 +1,5 @@
 //! Coarse E2E tests for the parse cache.
 
-#![cfg(feature = "treesitter")]
-
 use std::sync::Arc;
 
 use lspkit::treesitter::{ContentHash, ParseCache};

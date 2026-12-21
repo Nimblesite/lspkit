@@ -1,7 +1,5 @@
 //! Coarse E2E tests for `LanguageParser` + `ParserError`.
 
-#![cfg(feature = "treesitter")]
-
 use lspkit::treesitter::{LanguageParser, ParseCache, ParserError};
 use tree_sitter::Language;
 

@@ -44,11 +44,15 @@ const PROFILER_PATHS = [
   "scripts/typediagram",
 ];
 
+// The verify UI ships inside the profiler package but cites [LSP-VERIFY-…];
+// scripts/verify-spec-citations.mjs owns it. [CRATE-LAYOUT-NO-NEW-PACKAGES]
+const VERIFY_OWNED = path.join(root, "packages/lsp-profiler-ui/src/verify") + path.sep;
+
 function* profilerFiles() {
   for (const relative of PROFILER_PATHS) {
     const base = path.join(root, relative);
     if (!fs.existsSync(base)) continue;
-    if (fs.statSync(base).isDirectory()) yield* walk(base);
+    if (fs.statSync(base).isDirectory()) yield* [...walk(base)].filter((file) => !file.startsWith(VERIFY_OWNED));
     else yield base;
   }
 }

@@ -57,8 +57,8 @@ test("generating again leaves the outputs byte for byte the same", () => {
 
 test("verify wire model emits Verdict, UnknownReason, and Freshness in both languages", () => {
   generate();
-  const verifyTs = readFileSync(inRepo("packages/lsp-verify-ui/src/wire-generated.ts"), "utf8");
-  const verifyRust = readFileSync(inRepo("crates/lsp-verify/src/wire_generated.rs"), "utf8");
+  const verifyTs = readFileSync(inRepo("packages/lsp-profiler-ui/src/verify/wire-generated.ts"), "utf8");
+  const verifyRust = readFileSync(inRepo("crates/lspkit-server/src/verify/wire_generated.rs"), "utf8");
   assert.ok(verifyTs.includes("export type Verdict ="), "TS emits Verdict");
   assert.ok(verifyTs.includes("export type Freshness ="), "TS emits Freshness");
   assert.ok(verifyRust.includes("pub enum Verdict {"), "Rust emits Verdict");

@@ -1,4 +1,4 @@
-// Every `[LSP-VERIFY-…]` citation in lsp-verify's code, proofs, models, and docs
+// Every `[LSP-VERIFY-…]` citation in the verify module's code, proofs, models, and docs
 // must resolve to exactly one heading in docs/specs/LSP-VERIFY-SPEC.md.
 // Implements the spec-citation gate of [LSP-VERIFY-TESTING].
 //
@@ -31,8 +31,10 @@ const duplicates = [...headings].filter(([, count]) => count > 1).map(([id]) => 
 const CITATION = /\[(LSP-VERIFY(?:-[A-Z0-9]+)*)\]/g;
 
 const VERIFY_PATHS = [
-  "crates/lsp-verify",
-  "packages/lsp-verify-ui",
+  "crates/lspkit-server/src/verify.rs",
+  "crates/lspkit-server/src/verify",
+  "crates/lspkit-server/tests",
+  "packages/lsp-profiler-ui/src/verify",
   "proofs",
   "docs/models/verify.td",
   "docs/models/verify-methods.json",
@@ -63,4 +65,4 @@ for (const file of verifyFiles()) {
 if (duplicates.length > 0) console.error(`duplicate spec headings: ${duplicates.join(", ")}`);
 for (const [id, files] of undefinedIds) console.error(`undefined citation [${id}] in ${[...files].join(", ")}`);
 if (duplicates.length > 0 || undefinedIds.size > 0) process.exit(1);
-console.log(`Every lsp-verify spec citation resolves to exactly one definition (${headings.size} headings).`);
+console.log(`Every verify spec citation resolves to exactly one definition (${headings.size} headings).`);

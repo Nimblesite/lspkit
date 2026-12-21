@@ -1,8 +1,8 @@
 /-!
-Formal model of `lsp-verify`'s verifier-neutral verification state machine
+Formal model of `lspkit_server::verify`'s verifier-neutral verification state machine
 ([LSP-VERIFY-PROOFS], [LSP-VERIFY-VERDICT], [LSP-VERIFY-FRESHNESS]).
 
-Bound to the Rust implementation in `crates/lsp-verify` via the conformance
+Bound to the Rust implementation in `crates/lspkit-server/src/verify` via the conformance
 table emitted by `proofs/VerificationStateTable.lean` (every 32-input
 `classifyObligation` case and every verdict/freshness multiset up to size 3).
 

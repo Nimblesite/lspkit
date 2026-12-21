@@ -17,12 +17,7 @@ This is what you are building toward: your language server, profiled inside VS C
 cargo add lspkit lspkit-server
 ```
 
-Turn on the features you need:
-
-```sh
-cargo add lspkit --features treesitter
-cargo add lspkit-server
-```
+There are no feature flags: every module, tree-sitter included, is always compiled in.
 
 ## Implement the engine
 

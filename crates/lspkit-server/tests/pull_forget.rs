@@ -1,6 +1,5 @@
 //! [LSP-PULL-FORGET] Closing one document releases only its memos: every other
 //! open document stays warm, and the closed one recomputes when reopened.
-#![cfg(feature = "pull")]
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

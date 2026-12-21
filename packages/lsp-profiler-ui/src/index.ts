@@ -82,3 +82,4 @@ export type * as Wire from "./wire-generated";
 export { type ProfilerPalette, resolvePalette, DEFAULT_PALETTE } from "./palette";
 export { openFlamegraphWebview } from "./profiler-flamegraph-html";
 export type { SampledView } from "./sampled-view";
+export * as verify from "./verify/index";

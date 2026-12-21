@@ -14,7 +14,7 @@ set -euo pipefail
 # shellcheck source=scripts/bootstrap-common.sh
 source "$(dirname "$0")/bootstrap-common.sh"
 
-readonly PACKAGES=(lsp-profiler-ui lsp-verify-ui)
+readonly PACKAGES=(lsp-profiler-ui)
 
 mkdir -p "$work/dist"
 for package in "${PACKAGES[@]}"; do

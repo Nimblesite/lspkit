@@ -1,6 +1,6 @@
 [package]
 name = "lspkit-server"
-description = "LSP server runtime on top of lspkit: Content-Length JSON-RPC framing, dispatcher, capabilities, diagnostics fan-out, progress, cancellation, a file-watching analysis scheduler and an optional MCP adapter."
+description = "LSP server runtime on top of lspkit: Content-Length JSON-RPC framing, dispatcher, capabilities, diagnostics fan-out, progress, cancellation, a file-watching analysis scheduler, an optional MCP adapter and a verifier-neutral formal verification engine (Muro, Lean 4)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,7 +12,9 @@ categories.workspace = true
 documentation = "https://docs.rs/lspkit-server"
 # Lean tarball + force the release-staged (gitignored) LICENSE-MIT in. [SWR-REL-LICENSE]
 # The example's support modules ship beside its entrypoint. [SWR-REL-EXAMPLE]
-include = ["src/**/*", "examples/**/*.rs", "LICENSE-MIT"]
+include = ["src/**/*", "examples/**/*.rs", "build.rs", "LICENSE-MIT"]
+# Regenerates the verify wire model from `docs/models/verify.td`. [LSP-VERIFY-WIRE]
+build = "build.rs"
 
 # The L1 toolkit crate: depends only on `lspkit`. [CRATE-LAYOUT-LAYERS]
 [lints]
@@ -31,10 +33,11 @@ tokio.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
 
-salsa = { version = "0.28.5", optional = true }
+salsa = "0.28.5"
 
-[features]
-pull = ["dep:salsa"]
+# Kill a verifier's whole process group, not just its direct child. [LSP-VERIFY-LIFETIMES]
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
 
 [dev-dependencies]
 stats_alloc.workspace = true
@@ -46,8 +49,6 @@ tempfile.workspace = true
 tracing-subscriber.workspace = true
 
 # Real reference pull-diagnostics server exercised by tests/diagnostic_reference.rs
-# and its sibling suites; it needs the pull store, so a default-feature
-# consumer build skips it instead of failing. [LSP-PULL-SALSA]
+# and its sibling suites. [LSP-PULL-SALSA]
 [[example]]
 name = "diagnostic-reference"
-required-features = ["pull"]

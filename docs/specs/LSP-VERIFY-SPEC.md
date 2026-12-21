@@ -1,28 +1,28 @@
-# [LSP-VERIFY] lsp-verify Specification
+# [LSP-VERIFY] Verification Engine Specification (`lspkit_server::verify`)
 
 **Plan:** [verify-plan.md](../plans/verify-plan.md) · **Wire model:** [verify.td](../models/verify.td) · **Command registry:** [verify-methods.json](../models/verify-methods.json) · **State proofs:** [VerificationState.lean](../../proofs/VerificationState.lean) · **Upstream issue:** [lspkit#82](https://github.com/Nimblesite/lspkit/issues/82)
 
-`lsp-verify` gives any lspkit-based language server a verifier-neutral formal verification engine, and gives any VS Code-family extension one UI package (`@nimblesite/lsp-verify-ui`) to display results. It mirrors `lsp-profiler` ([PROF]):
+`lspkit_server::verify` gives any lspkit-based language server a verifier-neutral formal verification engine, and gives any VS Code-family extension the `verify` export of `@nimblesite/lsp-profiler-ui` to display results. Neither is its own package: new functionality joins an existing crate or npm package ([CRATE-LAYOUT-NO-NEW-PACKAGES]), and nothing hides behind a feature flag ([CRATE-LAYOUT-NO-FEATURE-FLAGS]). It mirrors `lsp-profiler` ([PROF]):
 
-- **A Rust engine (`crates/lsp-verify`).** Language-neutral verifier backends (**Muro**, **Lean 4** batch check) and external language-specific code-bridge adapters registered by a host (such as SharpLsp's .NET LeanTesting, LeanCIL, and Sizzle bridges) plug behind one `VerifierBackend` trait. Above the backends, one `VerificationService` owns:
+- **A Rust engine (`crates/lspkit-server/src/verify`).** Language-neutral verifier backends (**Muro**, **Lean 4** batch check) and external language-specific code-bridge adapters registered by a host (such as SharpLsp's .NET LeanTesting, LeanCIL, and Sizzle bridges) plug behind one `VerifierBackend` trait. Above the backends, one `VerificationService` owns:
   - monotonic document generations and immediate staleness on edit;
   - formally proved soundness-first obligation classification and aggregation (`Verdict` separate from `Freshness`), bound by CI conformance tests to a Lean 4-emitted truth table;
   - bounded timeouts, process-group teardown, and `$/cancelRequest` (`-32800`) cancellation;
   - standard LSP projections: diagnostics (with multi-party `relatedInformation`), CodeLens, and code actions.
-- **A TypeScript UI library (`packages/lsp-verify-ui`).** Renders the Proof Explorer tree, reactive `FileDecorationProvider` badges, gutter icons, status bar summary, and lightweight obligation detail/setup views directly from `@preact/signals-core` signals over `wire-generated.ts`. Contains zero verification logic and zero hardcoded verifier branches.
+- **A TypeScript UI library (`packages/lsp-profiler-ui/src/verify`).** Renders the Proof Explorer tree, reactive `FileDecorationProvider` badges, gutter icons, status bar summary, and lightweight obligation detail/setup views directly from `@preact/signals-core` signals over `wire-generated.ts`. Contains zero verification logic and zero hardcoded verifier branches.
 
-Wherever LSP defines a mechanism, `lsp-verify` uses standard LSP first ([LSP-VERIFY-LSP]). Every editor gets diagnostics, CodeLens, and code actions without needing a VS Code-only webview.
+Wherever LSP defines a mechanism, `lspkit_server::verify` uses standard LSP first ([LSP-VERIFY-LSP]). Every editor gets diagnostics, CodeLens, and code actions without needing a VS Code-only webview.
 
 ## [LSP-VERIFY-BOUNDARY] Host vs lspkit boundary
 
 `lspkit` ships only language-neutral verification infrastructure:
 
-- The wire model (`docs/models/verify.td`, `docs/models/verify-methods.json`), generated into `crates/lsp-verify/src/wire_generated.rs` and `packages/lsp-verify-ui/src/wire-generated.ts`.
+- The wire model (`docs/models/verify.td`, `docs/models/verify-methods.json`), generated into `crates/lspkit-server/src/verify/wire_generated.rs` and `packages/lsp-profiler-ui/src/verify/wire-generated.ts`.
 - `VerificationService`, `VerifierBackend`, `VerifyHost` command routing, soundness classification/aggregation + Lean 4 proofs (`proofs/VerificationState.lean`) and conformance table (`docs/models/verification-state-conformance.json`).
 - Built-in CLI adapters for standalone proof languages that do not depend on a host language runtime: **Muro** ([LSP-VERIFY-ADAPTER-MURO]) and **Lean 4** batch check ([LSP-VERIFY-ADAPTER-LEAN]).
-- `@nimblesite/lsp-verify-ui`: Proof Explorer tree, reactive badges, gutter decorations, status bar, and setup/detail views.
+- `@nimblesite/lsp-profiler-ui` (`verify` export): Proof Explorer tree, reactive badges, gutter decorations, status bar, and setup/detail views.
 
-Language-specific code bridges and host IDE integrations live in the consuming language server's repository (for example SharpLsp owns LeanTesting, LeanCIL, Sizzle, Solution Explorer proof folders, Test Explorer F#/C# test links, and F#/C# project scaffolding) and register their custom `VerifierBackend` implementations into `VerificationService`. Consumers take `lsp-verify` from crates.io and `@nimblesite/lsp-verify-ui` from npm only.
+Language-specific code bridges and host IDE integrations live in the consuming language server's repository (for example SharpLsp owns LeanTesting, LeanCIL, Sizzle, Solution Explorer proof folders, Test Explorer F#/C# test links, and F#/C# project scaffolding) and register their custom `VerifierBackend` implementations into `VerificationService`. Consumers take `lspkit_server::verify` from crates.io and `@nimblesite/lsp-profiler-ui` (`verify` export) from npm only.
 
 ## [LSP-VERIFY-INVARIANTS] Hard invariants
 
@@ -31,16 +31,16 @@ A change that violates one of these invariants is wrong, regardless of what else
 - **Verdict is strictly separate from Freshness ([LSP-VERIFY-VERDICT], [LSP-VERIFY-FRESHNESS]).** `Verdict` is `Proved | Failed | Unknown { reason }`. `Freshness` is `Current | Running | Stale`. A `Stale` or `Running` `Proved` verdict is NEVER shown or counted as currently proved.
 - **Soundness-first classification.** Missing evidence, unsolved holes (`?`, `sorry`, `admit`), axiom declarations, axiom dependencies, `out of fuel`, timeouts, unsupported features, and tool errors NEVER classify or aggregate as `Proved`. `OutOfFuel` and `Timeout` are `Unknown` reasons everywhere — in counts, aggregation, and CI gates (the UI may render a distinct clock icon for them, while still counting them as `Unknown`).
 - **Model-only proofs never inflate code coverage.** A proof with `bridge = None` is explicitly model-only ("model only, not linked to code"). Passing generated tests never increase proof counts.
-- **Verifier-neutral core and UI.** Nothing in `VerificationService`, the wire model, or `@nimblesite/lsp-verify-ui` branches on a hardcoded verifier ID to unlock UI chrome. Every action and badge derives strictly from `VerifierCapabilities` and wire data.
+- **Verifier-neutral core and UI.** Nothing in `VerificationService`, the wire model, or `@nimblesite/lsp-profiler-ui` (`verify` export) branches on a hardcoded verifier ID to unlock UI chrome. Every action and badge derives strictly from `VerifierCapabilities` and wire data.
 - **Rust owns computation; UI renders and forwards.** Discovery, subprocess containment, JSON parsing, classification, aggregation, coverage math, and LSP projections live in Rust. The UI renders generated wire types and forwards `workspace/executeCommand` calls.
 - **Zero-footprint default.** A workspace with no matching proof files or explicit configuration spawns zero verifier processes and writes zero files.
-- **Centralized path handling ([LSP-VERIFY-PATHS]).** Rust uses `lspkit::path` exclusively; TypeScript uses `packages/lsp-verify-ui/src/paths.ts` exclusively.
+- **Centralized path handling ([LSP-VERIFY-PATHS]).** Rust uses `lspkit::path` exclusively; TypeScript uses `packages/lsp-profiler-ui/src/paths.ts` exclusively.
 - **Memory lifetime discipline ([LSP-VERIFY-LIFETIMES]).** Every keyed map in `VerificationService` evicts per-URI state on `forget_document` (`didClose`) and drops all entries on `clear()`. Every spawned verifier runs with `kill_on_drop(true)`, a bounded timeout, capped output and whole-tree kill. Every long-lived store ships a `Weak` / eviction regression test.
 - **No `unwrap()`, `expect()`, `panic!`, indexing, or `as` casts in production code.** Every failure returns a typed `VerifyError`.
 
 ### [LSP-VERIFY-PATHS] Paths and file URIs
 
-Every path normalization, comparison, extension check, and `file://` URI conversion in `crates/lsp-verify` goes through `lspkit::path`. `packages/lsp-verify-ui/src/paths.ts` owns all UI path comparison and keying without importing `vscode`, so its unit tests run under plain Mocha.
+Every path normalization, comparison, extension check, and `file://` URI conversion in `crates/lspkit-server/src/verify` goes through `lspkit::path`. `packages/lsp-profiler-ui/src/paths.ts` owns all UI path comparison and keying without importing `vscode`, so its unit tests run under plain Mocha.
 
 ### [LSP-VERIFY-LIFETIMES] Memory lifetimes and process containment
 
@@ -98,14 +98,14 @@ Aggregation over a list of verdicts is a commutative, associative, idempotent se
 - All **20** unordered multisets of size 0..=3 across all 3 `Freshness` values (`aggregateFreshness`).
 - All **27** `(Verdict, Freshness)` pairs (`isEffectiveProved`).
 
-A Rust conformance test in `crates/lsp-verify` loads `docs/models/verification-state-conformance.json` and verifies 100% agreement on every row (plus every permutation of each multiset up to size 3), failing CI on any drift between Lean and Rust.
+A Rust conformance test in `crates/lspkit-server/src/verify` loads `docs/models/verification-state-conformance.json` and verifies 100% agreement on every row (plus every permutation of each multiset up to size 3), failing CI on any drift between Lean and Rust.
 
 ## [LSP-VERIFY-WIRE] Wire model and code generation
 
 `docs/models/verify.td` and `docs/models/verify-methods.json` are the single source of truth. `scripts/typediagram/generate.mjs` generates both:
 
-- `crates/lsp-verify/src/wire_generated.rs` (gitignored, regenerated by `crates/lsp-verify/build.rs`, packaged into crates.io tarballs via `include`)
-- `packages/lsp-verify-ui/src/wire-generated.ts` (gitignored, regenerated before `npm run build` / `npm run lint`)
+- `crates/lspkit-server/src/verify/wire_generated.rs` (gitignored, regenerated by `crates/lspkit-server/build.rs`, packaged into crates.io tarballs via `include`)
+- `packages/lsp-profiler-ui/src/verify/wire-generated.ts` (gitignored, regenerated before `npm run build` / `npm run lint`)
 
 ### [LSP-VERIFY-WIRE-METHODS] Command catalogue
 
@@ -177,7 +177,7 @@ Pinned and verified against **Muro `v0.28.23`** ([GitHub release](https://github
   - Any `sorry` / `admit` warning or syntax → `Verdict::Unknown { reason: Hole }`.
   - Any `axiom` declaration → `Verdict::Unknown { reason: AxiomDependency }`.
   - Only clean, kernel-accepted declarations with zero holes and zero custom axioms yield `Verdict::Proved`.
-- **No home-grown infoview in v1:** Users needing interactive tactic goal panes pair this with `vscode-lean4`; `lsp-verify` provides batch checking, soundness audits, Proof Explorer, badges, and CodeLens.
+- **No home-grown infoview in v1:** Users needing interactive tactic goal panes pair this with `vscode-lean4`; `lspkit_server::verify` provides batch checking, soundness audits, Proof Explorer, badges, and CodeLens.
 
 #### [LSP-VERIFY-ADAPTER-LEAN-AXIOMS] Axiom audit
 
@@ -185,9 +185,9 @@ Pinned and verified against **Muro `v0.28.23`** ([GitHub release](https://github
 - Each audit line's single message decides its declaration: `does not depend on any axioms`, or `depends on axioms: [..]`. Only `propext`, `Classical.choice` and `Quot.sound` are standard. Any other axiom (a custom `axiom`, `Lean.ofReduceBool` from `native_decide`) is `Unknown { AxiomDependency }`. `sorryAx` on a declaration without an error is `Unknown { Hole }`, even when the `sorry` sits in an imported lemma.
 - A declaration whose audit is missing, unreadable or an error (for example an unresolved name) is treated as axiom-dependent: `Proved` always rests on Lean's own audit. Audit messages never appear in the file's diagnostics. An error confined to audit lines does not stop the source from counting as checked.
 
-## [LSP-VERIFY-UI] Editor UI library (`@nimblesite/lsp-verify-ui`)
+## [LSP-VERIFY-UI] Editor UI library (`@nimblesite/lsp-profiler-ui` (`verify` export))
 
-`@nimblesite/lsp-verify-ui` consumes `wire-generated.ts` directly (zero duplicate model interfaces) and stores all reactive state in one `VerifyStore` built on `@preact/signals-core` signals:
+`@nimblesite/lsp-profiler-ui` (`verify` export) consumes `wire-generated.ts` directly (zero duplicate model interfaces) and stores all reactive state in one `VerifyStore` built on `@preact/signals-core` signals:
 
 - **Proof Explorer (`TreeDataProvider`):** Groups by Verifier → File → Obligation; clearly separates linked code proofs from "model only, not linked to code" proofs; shows verdict + freshness icons (`✓` only for `Proved` + `Current`, `✗` for `Failed`, `⏱` for `Unknown(OutOfFuel|Timeout)`, `?` for other `Unknown`, `⟳` for `Running`, dimmed stale badge for `Stale`).
 - **Reactive `FileDecorationProvider`:** Paints file badges from `VerifyStore` signals.
@@ -202,8 +202,8 @@ Tracked in [verify-plan.md](../plans/verify-plan.md), explicitly outside v1 scop
 
 ## [LSP-VERIFY-TESTING] Testing
 
-- **Lean 4 proof + conformance table:** `lake build VerificationState` compiles with zero warnings, and `crates/lsp-verify` checks all 32 `classify_obligation` rows + all 220 verdict multisets (all permutations) + all 20 freshness multisets + all 27 effective-proved rows against `docs/models/verification-state-conformance.json`.
+- **Lean 4 proof + conformance table:** `lake build VerificationState` compiles with zero warnings, and `crates/lspkit-server/src/verify` checks all 32 `classify_obligation` rows + all 220 verdict multisets (all permutations) + all 20 freshness multisets + all 27 effective-proved rows against `docs/models/verification-state-conformance.json`.
 - **Real Lean 4 E2E:** Drives the real `lean` binary against real `.lean` files (proved theorem → `Proved`, `sorry` → `Unknown(Hole)`, custom `axiom` → `Unknown(AxiomDependency)`, broken proof → `Failed`, edit → `Stale`, fix → re-verify → `Proved`).
 - **Muro `v0.28.23` contract tests:** Exercises `muro.check/v1` JSON fixtures (proved, failed, hole, out-of-fuel, axiom dependency, multi-party `meet`/`choreography` divergence), F#/C# xUnit `DisplayName` origin extraction, and live `muro` E2E when `muro` is on `PATH`.
 - **Cancellation & memory lifetimes:** Verifies `$/cancelRequest` child teardown, `forget_document` / `clear` eviction, and `Weak` leak regression.
-- **UI package tests:** `packages/lsp-verify-ui` lints cleanly under TypeScript 7 + `oxlint --type-aware` and tests `VerifyStore`, Proof Explorer grouping, freshness retirement, and badge computation under Mocha.
+- **UI package tests:** `packages/lsp-profiler-ui/src/verify` lints cleanly under TypeScript 7 + `oxlint --type-aware` and tests `VerifyStore`, Proof Explorer grouping, freshness retirement, and badge computation under Mocha.

@@ -31,6 +31,11 @@ export function pathRules(platform: NodeJS.Platform): typeof path.posix {
   return platform === "win32" ? path.win32 : path.posix;
 }
 
+/** Base filename of `file` under `platform`'s path rules. */
+export function fileNameOf(file: string, platform: NodeJS.Platform = process.platform): string {
+  return pathRules(platform).basename(file);
+}
+
 /** True when `value` names a filesystem path rather than a bare PATH command. */
 export function looksLikePath(value: string): boolean {
   return value.includes("/") || value.includes("\\");

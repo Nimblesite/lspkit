@@ -157,6 +157,9 @@ pub fn build_lean_report(
     duration_ms: i64,
 ) -> VerificationFileReport {
     let mut diagnostics = parse_lean_json_lines(stdout);
+    let decls = scan_lean_declarations(source);
+    // Decided before the stderr fallback, which no declaration owns.
+    let checked = exit_ok || failure_is_localized(&decls, &diagnostics);
     if diagnostics.is_empty() && !exit_ok && !stderr.trim().is_empty() {
         diagnostics.push(VerifyDiagnostic {
             message: stderr.trim().to_owned(),
@@ -166,8 +169,7 @@ pub fn build_lean_report(
             related: Vec::new(),
         });
     }
-    let decls = scan_lean_declarations(source);
-    let obligations = classify_lean_declarations(file_path, &decls, &diagnostics, exit_ok);
+    let obligations = classify_lean_declarations(file_path, &decls, &diagnostics, checked);
     let verdict = compute_lean_file_verdict(&obligations, &diagnostics, exit_ok);
     current_file_report(
         file_path,
@@ -177,6 +179,23 @@ pub fn build_lean_report(
         obligations,
         diagnostics,
     )
+}
+
+/// Whether a failed run still checked its error-free declarations: only when it
+/// reported at least one error and every error lies inside a declaration. A
+/// crash (no error) or a header/import error (outside every declaration) means
+/// nothing was elaborated, so nothing may be accepted ([LSP-VERIFY-INVARIANTS]).
+fn failure_is_localized(decls: &[LeanDecl], diagnostics: &[VerifyDiagnostic]) -> bool {
+    let mut errors = diagnostics
+        .iter()
+        .filter(|d| d.severity == DiagnosticSeverityKind::Error)
+        .peekable();
+    errors.peek().is_some()
+        && errors.all(|d| {
+            decls.iter().any(|decl| {
+                decl.start_line <= d.range.start_line && d.range.start_line <= decl.end_line
+            })
+        })
 }
 
 /// Parse NDJSON lines produced by `lean --json`.
@@ -280,7 +299,7 @@ fn classify_lean_declarations(
     file_path: &str,
     decls: &[LeanDecl],
     diagnostics: &[VerifyDiagnostic],
-    exit_ok: bool,
+    checked: bool,
 ) -> Vec<VerificationObligation> {
     let mut obligations = Vec::with_capacity(decls.len());
     for (idx, decl) in decls.iter().enumerate() {
@@ -298,9 +317,11 @@ fn classify_lean_declarations(
             .any(|d| d.message.contains("uses 'sorry'") || d.message.contains("admit"));
         let out_of_fuel = local_diags.iter().any(|d| {
             d.message.contains("deterministic timeout")
+                || d.message.contains("(deterministic) timeout")
+                || d.message.contains("maximum number of heartbeats")
                 || d.message.contains("maximum recursion depth")
         });
-        let accepted = !has_error && (exit_ok || local_diags.is_empty());
+        let accepted = checked && !has_error;
         let verdict = classify_obligation(ObligationFacts {
             accepted,
             has_hole,

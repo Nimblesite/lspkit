@@ -15,7 +15,7 @@ use crate::error::VerifyError;
 use crate::paths;
 use crate::state::VerifyStore;
 use crate::wire::{
-    DetectToolsParams, GenerateTestsParams, GeneratedArtifactReport, ToolDetectionEntry,
+    DetectToolsParams, Freshness, GenerateTestsParams, GeneratedArtifactReport, ToolDetectionEntry,
     ToolDetectionReport, VerificationFileReport, VerificationWorkspaceReport, VerifyCapabilities,
     VerifyFileParams, VerifyWorkspaceParams, methods,
 };
@@ -122,10 +122,15 @@ impl VerificationService {
     /// Returns the new monotonic document generation.
     pub fn on_document_changed(&self, file_path: &Path) -> u64 {
         let normalized = paths::normalize_string(file_path);
+        // Only a report turning stale changes what the UI shows: repeat keystrokes and
+        // untracked files push nothing.
         let (next_gen, snapshot) = match self.store.write() {
             Ok(mut guard) => {
+                let turns_stale = guard
+                    .file_report(&normalized)
+                    .is_some_and(|report| report.freshness != Freshness::Stale);
                 let next_gen = guard.mark_stale(&normalized);
-                (next_gen, Some(guard.workspace_report()))
+                (next_gen, turns_stale.then(|| guard.workspace_report()))
             }
             Err(_poisoned) => (0, None),
         };
@@ -258,6 +263,15 @@ impl VerificationService {
         &self,
         params: &VerifyFileParams,
     ) -> Result<VerificationFileReport, VerifyError> {
+        self.verify_file_notifying(params, true).await
+    }
+
+    /// [`Self::verify_file`], pushing the workspace report only when `notify` is set.
+    async fn verify_file_notifying(
+        &self,
+        params: &VerifyFileParams,
+        notify: bool,
+    ) -> Result<VerificationFileReport, VerifyError> {
         let ctx = self.context();
         let (resolved, backend) =
             self.resolve_target(&ctx, &params.file_path, params.verifier_id.as_deref())?;
@@ -267,7 +281,7 @@ impl VerificationService {
         match result {
             Ok(report) => {
                 let (stored, ws_snapshot) = self.finish_run(report, run_gen);
-                if let Some(ws) = ws_snapshot {
+                if let Some(ws) = ws_snapshot.filter(|_| notify) {
                     self.events.on_state_changed(&ws);
                 }
                 Ok(stored)
@@ -305,7 +319,7 @@ impl VerificationService {
                     timeout_secs: None,
                     generate_tests: params.generate_tests,
                 };
-                if let Err(err) = self.verify_file(&file_params).await {
+                if let Err(err) = self.verify_file_notifying(&file_params, false).await {
                     tracing::warn!(
                         verifier = backend.id(),
                         error = %err,
@@ -314,7 +328,10 @@ impl VerificationService {
                 }
             }
         }
-        Ok(self.workspace_report())
+        // One push for the whole run, not one full-report clone per file.
+        let report = self.workspace_report();
+        self.events.on_state_changed(&report);
+        Ok(report)
     }
 
     /// Generate tests or Lean cross-check files (`lspVerify/generateTests`).

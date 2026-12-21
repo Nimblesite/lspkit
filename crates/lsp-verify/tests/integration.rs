@@ -1,9 +1,14 @@
 //! End-to-end and contract tests for `lsp-verify` ([LSP-VERIFY-TESTING], [LSP-VERIFY-LIFETIMES]).
 
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, Weak};
+mod common;
 
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::{Arc, Weak};
+
+use common::RecordingEvents;
+#[cfg(unix)]
+use common::write_muro_cli_fixture;
 use lsp_verify::adapters::lean::build_lean_report;
 use lsp_verify::adapters::muro::{
     MURO_INSTALL_HINT, MURO_PINNED_VERSION, extract_generated_test_origins, parse_muro_check_json,
@@ -19,21 +24,6 @@ use lsp_verify::wire::{
 };
 use lsp_verify::{NoopEvents, VerificationService, VerifyConfig, VerifyError, VerifyEvents};
 use serde_json::{Value, json};
-
-/// Recording event sink used to assert live state pushes.
-#[derive(Debug, Default)]
-struct RecordingEvents {
-    /// Captured workspace reports in emission order.
-    reports: Mutex<Vec<VerificationWorkspaceReport>>,
-}
-
-impl VerifyEvents for RecordingEvents {
-    fn on_state_changed(&self, report: &VerificationWorkspaceReport) {
-        if let Ok(mut guard) = self.reports.lock() {
-            guard.push(report.clone());
-        }
-    }
-}
 
 /// Build one `muro.check/v1` definition JSON object concisely.
 fn muro_def(
@@ -81,47 +71,6 @@ fn service_with_muro_path(muro_path: &str, trusted: bool) -> Arc<VerificationSer
         ..VerifyConfig::default()
     });
     svc
-}
-
-/// Write a tiny executable shell script mimicking `muro` v0.28.23 CLI on POSIX.
-#[cfg(unix)]
-fn write_muro_cli_fixture(dir: &Path) -> Result<PathBuf, std::io::Error> {
-    use std::os::unix::fs::PermissionsExt;
-
-    let script_path = dir.join("fake-muro.sh");
-    let script = r#"#!/bin/sh
-if [ "$1" = "--version" ]; then
-  echo "Muro v0.28.23"
-  exit 0
-fi
-if [ "$1" = "check" ]; then
-  printf '%s\n' '{"schema":"muro.check/v1","version":"0.28.23","files":[{"path":"spec.muro","version":"0.28.23","status":"proved","diagnostics":[],"definitions":[{"name":"ok","kind":"evidence","status":"proved","range":{"start":{"line":1,"column":1},"end":{"line":2,"column":1}},"messages":[],"reason":null,"parties":null}]}]}'
-  exit 0
-fi
-if [ "$1" = "emit" ]; then
-  case "$*" in
-    *"fsharp-test"*)
-      printf 'module specTests\n[<Fact(DisplayName = "spec.muro:1 ok")>]\nlet ok () = ()\n'
-      exit 0
-      ;;
-    *"csharp-test"*)
-      printf '[Xunit.Fact(DisplayName = "spec.muro:1 ok")]\npublic void ok() {}\n'
-      exit 0
-      ;;
-    *"lean"*)
-      printf 'theorem ok : True := trivial\n'
-      exit 0
-      ;;
-  esac
-fi
-echo "unknown muro command" >&2
-exit 1
-"#;
-    std::fs::write(&script_path, script)?;
-    let mut perms = std::fs::metadata(&script_path)?.permissions();
-    perms.set_mode(0o755);
-    std::fs::set_permissions(&script_path, perms)?;
-    Ok(script_path)
 }
 
 #[test]

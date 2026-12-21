@@ -80,6 +80,7 @@ Aggregation over a list of verdicts is a commutative, associative, idempotent se
 
 - Editing a document immediately advances its generation and sets `freshness = Stale` (`mark_stale_on_edit`).
 - A late result with `res_gen < cur_gen` is discarded (`apply_result`), so cancelled or superseded runs can never overwrite newer state or restore an old `Proved` badge.
+- `lspVerify/stateChanged` pushes the workspace report only on a real change. A single-file verify pushes once. A workspace run pushes once at its end, not per file. An edit pushes only when a tracked report turns `Stale`: repeat keystrokes and untracked files push nothing.
 - `is_effective_proved(verdict, freshness)` is `true` if and only if `verdict == Verdict::Proved && freshness == Freshness::Current`.
 
 ## [LSP-VERIFY-PROOFS] Lean 4 formal proofs and Rust conformance binding

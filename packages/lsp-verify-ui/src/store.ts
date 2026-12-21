@@ -112,12 +112,39 @@ export function badgeForFilePath(
   filePath: string,
   platform: NodeJS.Platform = process.platform,
 ): ProofBadge | undefined {
-  if (report === undefined) {
-    return undefined;
-  }
-  const wanted = comparablePath(filePath, platform);
-  const match = report.files.find((entry) => comparablePath(entry.file_path, platform) === wanted);
+  const match = fileReportFor(report, filePath, platform);
   return match === undefined ? undefined : badgeForVerdict(match.verdict, match.freshness);
+}
+
+/** One gutter mark: an obligation's declaration line and its badge. */
+export interface GutterMark {
+  /** Zero-based declaration line. */
+  readonly line: number;
+  /** Verdict and freshness badge for the obligation. */
+  readonly badge: ProofBadge;
+}
+
+/** Gutter marks for the obligations declared in `filePath` (bridged ones live elsewhere). */
+export function gutterMarksForFile(
+  report: VerificationWorkspaceReport | undefined,
+  filePath: string,
+  platform: NodeJS.Platform = process.platform,
+): readonly GutterMark[] {
+  const wanted = comparablePath(filePath, platform);
+  const obligations = fileReportFor(report, filePath, platform)?.obligations ?? [];
+  return obligations
+    .filter((obl) => comparablePath(obl.file_path, platform) === wanted)
+    .map((obl) => ({ line: obl.range.start_line, badge: badgeForVerdict(obl.verdict, obl.freshness) }));
+}
+
+/** The tracked report for `filePath`, compared by platform path rules. */
+function fileReportFor(
+  report: VerificationWorkspaceReport | undefined,
+  filePath: string,
+  platform: NodeJS.Platform,
+): VerificationFileReport | undefined {
+  const wanted = comparablePath(filePath, platform);
+  return report?.files.find((entry) => comparablePath(entry.file_path, platform) === wanted);
 }
 
 /** Apply verifier and problem-only filters to workspace obligations. */

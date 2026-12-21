@@ -3,6 +3,7 @@
 import * as vscode from "vscode";
 import { VerifyFileDecorationProvider } from "./decorations";
 import { ProofExplorerProvider } from "./explorer";
+import { VerifyGutterDecorations } from "./gutter";
 import type { VerifyHost } from "./host";
 import { VerifyStatusBar } from "./status";
 import type { VerifyStore } from "./store";
@@ -12,14 +13,16 @@ export type { VerifyHost } from "./host";
 export type { ProofTreeNode } from "./explorer";
 export { VerifyFileDecorationProvider } from "./decorations";
 export { ProofExplorerProvider } from "./explorer";
+export { VerifyGutterDecorations } from "./gutter";
 export { VerifyStatusBar } from "./status";
 export { comparablePath, fileNameOf, pathRules } from "./paths";
-export type { ProofBadge, VerifyStore } from "./store";
+export type { GutterMark, ProofBadge, VerifyStore } from "./store";
 export {
   badgeForFilePath,
   badgeForVerdict,
   createVerifyStore,
   formatObligationLabel,
+  gutterMarksForFile,
   formatUnknownReason,
   isEffectiveProved,
   isModelOnlyObligation,
@@ -52,7 +55,7 @@ interface Closable {
   dispose: () => void;
 }
 
-/** Mount Proof Explorer, reactive file badges, and status bar for `host`. */
+/** Mount Proof Explorer, reactive file badges, gutter icons and status bar for `host`. */
 export function registerVerifyUi(
   context: vscode.ExtensionContext,
   host: VerifyHost,
@@ -91,6 +94,7 @@ function mountSubscriptions(
     mounted.explorer,
     mounted.decorations,
     statusBar,
+    new VerifyGutterDecorations(store),
     vscode.window.registerTreeDataProvider(mounted.options.viewId, mounted.explorer),
     vscode.window.registerFileDecorationProvider(mounted.decorations),
     host.onStateChanged((report) => {

@@ -215,7 +215,7 @@ impl VerificationService {
     ) -> Result<(PathBuf, Arc<dyn VerifierBackend>), VerifyError> {
         let resolved =
             paths::resolve_normalized(Path::new(file_path), ctx.workspace_root.as_deref());
-        let backend = self.resolve_backend(verifier_id, &resolved)?;
+        let backend = self.resolve_backend(ctx, verifier_id, &resolved)?;
         Ok((resolved, backend))
     }
 
@@ -296,7 +296,7 @@ impl VerificationService {
         let root = ctx.workspace_root.clone().ok_or_else(|| {
             VerifyError::InvalidParams("workspace_root is required for verifyWorkspace".to_owned())
         })?;
-        let backends = self.select_workspace_backends(params.verifier_ids.as_deref());
+        let backends = self.select_workspace_backends(&ctx, params.verifier_ids.as_deref());
         for backend in backends {
             let files = paths::scan_workspace_files(&root, |path| backend.handles_file(path));
             for file in files {
@@ -374,10 +374,11 @@ impl VerificationService {
     /// Pick a backend by explicit ID or file extension/manifest match.
     fn resolve_backend(
         &self,
+        ctx: &VerifyContext,
         explicit_id: Option<&str>,
         file_path: &Path,
     ) -> Result<Arc<dyn VerifierBackend>, VerifyError> {
-        let backends = self.backends_snapshot();
+        let backends = self.enabled_backends(ctx);
         if let Some(id) = explicit_id {
             return backends
                 .into_iter()
@@ -398,9 +399,10 @@ impl VerificationService {
     /// Filter backends for a workspace scan.
     fn select_workspace_backends(
         &self,
+        ctx: &VerifyContext,
         filter: Option<&[String]>,
     ) -> Vec<Arc<dyn VerifierBackend>> {
-        let all = self.backends_snapshot();
+        let all = self.enabled_backends(ctx);
         let Some(ids) = filter else {
             return all;
         };
@@ -409,6 +411,15 @@ impl VerificationService {
         }
         all.into_iter()
             .filter(|b| ids.iter().any(|wanted| wanted == b.id()))
+            .collect()
+    }
+
+    /// Backends `config.verifiers` enables: every registered one when the list is empty.
+    fn enabled_backends(&self, ctx: &VerifyContext) -> Vec<Arc<dyn VerifierBackend>> {
+        let enabled = &ctx.config.verifiers;
+        self.backends_snapshot()
+            .into_iter()
+            .filter(|b| enabled.is_empty() || enabled.iter().any(|id| id == b.id()))
             .collect()
     }
 

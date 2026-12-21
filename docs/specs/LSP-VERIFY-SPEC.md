@@ -47,7 +47,8 @@ Every path normalization, comparison, extension check, and `file://` URI convers
 - `VerificationService` holds per-document state in one owned store (`state.rs`). `forget_document(path)` removes that document's report, generation, and diagnostic state immediately; `clear()` resets every map.
 - Every subprocess invocation uses a bounded timeout and `kill_on_drop(true)`, runs in its own process group (Unix) and has its whole process tree killed when it exits, times out, is cancelled or is dropped (`taskkill /T` on Windows). Cancelling a verification future (e.g. via `$/cancelRequest` → `-32800`) terminates every process the verifier started and never retains orphaned tasks.
 - Each of stdout and stderr is captured up to `OUTPUT_LIMIT_BYTES` (16 MiB); a verifier that writes more is killed with its tree and reported as an error, never buffered without bound.
-- Workspace-configured custom binary paths are rejected with `UNTRUSTED_WORKSPACE` (`-32015`) when the host marks the workspace untrusted.
+- Workspace-configured custom binary paths are rejected with `UNTRUSTED_WORKSPACE` (`-32015`) unless the host marks the workspace trusted; `VerifyConfig::trusted_workspace` defaults to `false`.
+- A non-empty `VerifyConfig::verifiers` enables only those verifiers: verifying with any other one is `VERIFIER_NOT_FOUND` (`-32011`), and workspace runs skip it. `capabilities` and `detectTools` still list every registered verifier.
 
 ## [LSP-VERIFY-VERDICT] Verdict and soundness classification
 
@@ -168,7 +169,7 @@ Pinned and verified against **Muro `v0.28.23`** ([GitHub release](https://github
 
 ### [LSP-VERIFY-ADAPTER-LEAN] Lean 4 batch adapter
 
-- **Discovery:** Configured path → `PATH` (`lean`, `lake`) → `~/.elan/bin/lean`.
+- **Discovery:** Configured path (used as given) → `PATH` (`lean`, `lake`) → `~/.elan/bin/lean`. Without a configured path, `ELAN_TOOLCHAIN` or a `lean-toolchain` file, the newest installed elan toolchain runs: stable releases before nightlies, versions compared numerically (`v4.19.0` beats `v4.9.0`).
 - **Batch checking (`lean --json <file.lean>`):** Parses Lean's structured JSON diagnostics, extracts top-level `theorem`/`lemma`/`def`/`axiom` declarations, and runs a strict soundness audit:
   - Any error diagnostic → `Verdict::Failed` (or `Unknown { reason: OutOfFuel }` on heartbeat/recursion-depth exhaustion).
   - Any `sorry` / `admit` warning or syntax → `Verdict::Unknown { reason: Hole }`.

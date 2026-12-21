@@ -35,7 +35,8 @@ pub struct VerifyConfig {
     pub generate_tests_on_verify: bool,
     /// Optional explicit binary paths keyed by tool name (`muro`, `lean`, etc.).
     pub tool_paths: BTreeMap<String, String>,
-    /// False in an untrusted workspace; blocks custom binary paths and generated-test writes.
+    /// False (the default) until the host confirms Workspace Trust; blocks custom binary
+    /// paths and generated-test writes.
     pub trusted_workspace: bool,
 }
 
@@ -48,7 +49,7 @@ impl Default for VerifyConfig {
             default_fuel: DEFAULT_FUEL,
             generate_tests_on_verify: false,
             tool_paths: BTreeMap::new(),
-            trusted_workspace: true,
+            trusted_workspace: false,
         }
     }
 }

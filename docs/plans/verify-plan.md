@@ -20,7 +20,7 @@
 
 - [x] Implement `packages/lsp-profiler-ui/src/verify` (TypeScript 7 + `oxlint --type-aware` + `@preact/signals-core`): `paths.ts`, `store.ts`, `host.ts`, `explorer.ts`, `decorations.ts`, `status.ts`, consuming `wire-generated.ts` directly with zero model duplication ([LSP-VERIFY-UI])
 - [x] Add Mocha unit tests for `paths.ts`, `store.ts`, freshness staleness retirement, model-only labeling, Proof Explorer tree, and badge derivation ([LSP-VERIFY-TESTING])
-- [x] Fold the engine into `lspkit-server` and the UI into `@nimblesite/lsp-profiler-ui`: no new packages, no feature flags ([CRATE-LAYOUT-NO-NEW-PACKAGES], [CRATE-LAYOUT-NO-FEATURE-FLAGS])
+- [x] Fold the engine into `lspkit-server` and the UI into `@nimblesite/lsp-profiler-ui`: no new packages ([CRATE-LAYOUT-NO-NEW-PACKAGES])
 - [ ] Ship them in the next `lspkit-server` and `@nimblesite/lsp-profiler-ui` release via `release.yml` so SharpLsp consumes published versions ([LSP-VERIFY-BOUNDARY])
 
 ## Deferred (Post-v1)

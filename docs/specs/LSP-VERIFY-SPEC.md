@@ -1,8 +1,10 @@
 # [LSP-VERIFY] Verification Engine Specification (`lspkit_server::verify`)
 
+> 🔥 **Config yes, feature flags never.** Configuration that lets a user turn something **off** is fine. A flag that keeps **backwards compatibility or legacy behaviour** alive is burned with max prejudice, together with the code it guards: there is no backwards compatibility. **Legacy code is illegal, and so is building on it:** replace or delete it first. See [the crate layout rules](lspkit-spec.md#crate-layout).
+
 **Plan:** [verify-plan.md](../plans/verify-plan.md) · **Wire model:** [verify.td](../models/verify.td) · **Command registry:** [verify-methods.json](../models/verify-methods.json) · **State proofs:** [VerificationState.lean](../../proofs/VerificationState.lean) · **Upstream issue:** [lspkit#82](https://github.com/Nimblesite/lspkit/issues/82)
 
-`lspkit_server::verify` gives any lspkit-based language server a verifier-neutral formal verification engine, and gives any VS Code-family extension the `verify` export of `@nimblesite/lsp-profiler-ui` to display results. Neither is its own package: new functionality joins an existing crate or npm package ([CRATE-LAYOUT-NO-NEW-PACKAGES]), and nothing hides behind a feature flag ([CRATE-LAYOUT-NO-FEATURE-FLAGS]). It mirrors `lsp-profiler` ([PROF]):
+`lspkit_server::verify` gives any lspkit-based language server a verifier-neutral formal verification engine, and gives any VS Code-family extension the `verify` export of `@nimblesite/lsp-profiler-ui` to display results. Neither is its own package: new functionality joins an existing crate or npm package ([CRATE-LAYOUT-NO-NEW-PACKAGES]). It mirrors `lsp-profiler` ([PROF]):
 
 - **A Rust engine (`crates/lspkit-server/src/verify`).** Language-neutral verifier backends (**Muro**, **Lean 4** batch check) and external language-specific code-bridge adapters registered by a host (such as SharpLsp's .NET LeanTesting, LeanCIL, and Sizzle bridges) plug behind one `VerifierBackend` trait. Above the backends, one `VerificationService` owns:
   - monotonic document generations and immediate staleness on edit;

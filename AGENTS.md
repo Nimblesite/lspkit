@@ -20,13 +20,14 @@ Reusable Rust components for building language servers, plus the shared CPU and 
 
 ## Code (every language)
 
-- 🛑 **Feature flags are ILLEGAL** ([CRATE-LAYOUT-NO-FEATURE-FLAGS]). No cargo `[features]`, no `optional = true` dependency, no `#[cfg(feature = …)]`, no `required-features`, no `--features`/`--all-features`, and no runtime toggle that hides finished or half-finished code. Every module is compiled in and always on. **Configuration is fine:** settings, TOML keys and options that change how code behaves are 👍; switches that decide whether code exists are ❌.
+- 🛑 **Config yes, feature flags never** ([CRATE-LAYOUT-NO-FEATURE-FLAGS]). Configuration that lets a user turn something **off** is 👍. A flag that keeps **backwards compatibility or legacy behaviour** alive is ❌: burn it with max prejudice, along with the old path, alias, shim or migration it guards. There is no backwards compatibility. Mechanically: no cargo `[features]`, `optional = true`, `#[cfg(feature = …)]`, `--features`/`--all-features`, runtime toggle that decides whether code exists; every module is compiled in and always on. ⚡ **Breaking the build is MANDATED**: change the code outright, let the compiler find every caller, fix them all in the same change. **Never** add a flag, shim or alias to keep things compiling. No `required-features` either.
 - 🛑 **No new packages** ([CRATE-LAYOUT-NO-NEW-PACKAGES]). The workspace publishes exactly the crates and npm packages listed in the spec. New functionality becomes a module of an existing one (`lspkit_server::verify`, `@nimblesite/lsp-profiler-ui`'s `verify/`), never a new crate or npm name.
 - **Zero duplication.** Run [Deslop](https://deslop.live/docs/for-ai/) `find-similar` before writing code (fused ≥ 0.85 → reuse) and `top-offenders` after. Move code, never copy it.
 - **All lints on, all at error.** Never suppress a warning (`#[allow]`, `oxlint-disable`, `#pragma warning disable`); fix the code. A rule is off only with a written reason in its config.
 - **No regex or string matching on code or structured data.** Use tree-sitter or a real parser.
 - **Functional style.** `Result`/`Option` over exceptions and null, expressions over statements, pure functions, early returns.
-- **No placeholders, silent no-ops or legacy code.** Silently broken code becomes an explicit error plus a failing test, reported to the user.
+- ⛔️ **Legacy code is ILLEGAL, and so is building on it**: code that does not match the specs, survives only for backwards compatibility, or is superseded by a newer path is deleted on sight. An agent that finds legacy code under the change it is making replaces or deletes that code FIRST, in the same change; it never adds a feature, fix, test or caller on top of it. Never copy it, wrap it, adapt to it or route around it ([CRATE-LAYOUT-NO-LEGACY]).
+- **No placeholders or silent no-ops.** Silently broken code becomes an explicit error plus a failing test, reported to the user.
 - **Files < 500 lines, functions < 20 lines.** Named constants, not literals.
 - **Models are generated with [typeDiagram](https://typediagram.dev/docs/language-reference.html)**, never hand-written or committed.
 - **Global state lives in one `state.rs` per crate** (or the language's equivalent).

@@ -13,7 +13,7 @@
 //! - [`config`] — layered TOML config loader.
 //! - [`vfs`] — concurrent open-document store with position-encoding support.
 //! - [`sidecar`] — framed-IPC transport and lifecycle for out-of-process backends.
-//! - `treesitter` — parser trait and parse cache (`treesitter` feature).
+//! - `treesitter` — parser trait and parse cache.
 //!
 //! ```
 //! use lspkit::prelude::*;

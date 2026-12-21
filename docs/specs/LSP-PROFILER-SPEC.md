@@ -1,5 +1,7 @@
 # [PROF] lsp-profiler Specification
 
+> 🔥 **Config yes, feature flags never.** Configuration that lets a user turn something **off** is fine. A flag that keeps **backwards compatibility or legacy behaviour** alive is burned with max prejudice, together with the code it guards: there is no backwards compatibility. **Legacy code is illegal, and so is building on it:** replace or delete it first. See [the crate layout rules](lspkit-spec.md#crate-layout).
+
 **Plan:** [profiler-plan.md](../plans/profiler-plan.md) · **Wire model:** [profiler.td](../models/profiler.td) · **Command registry:** [profiler-methods.json](../models/profiler-methods.json)
 
 lsp-profiler gives any language server CPU and memory profiling, and gives any IDE extension one UI to drive it. It has two halves:

@@ -49,7 +49,7 @@ Group crates by **dependency layer**, not by feature. Two trees (toolkit and pro
 graph TD
     subgraph Toolkit
         L["lspkit — L0 foundation<br/>EngineApi · config · vfs · treesitter · sidecar<br/>~3.8k"]
-        S["lspkit-server — L1 runtime<br/>LSP server · live · mcp (feature)<br/>~8.5k"]
+        S["lspkit-server — L1 runtime<br/>LSP server · live · mcp<br/>~8.5k"]
         S --> L
     end
     subgraph Profiler
@@ -64,7 +64,7 @@ graph TD
 | Proposed crate | Layer | Absorbs | Lines | Rationale |
 |---|---|---|---|---|
 | `lspkit` | L0 | `lspkit`, `-config`, `-vfs`, `-treesitter`, `-sidecar` | ~3.8k | Every crate with no internal deps. At the median. |
-| `lspkit-server` | L1 | `-server`, `-live`, `-mcp` | ~8.5k | Everything that builds on `lspkit`. An `mcp` cargo feature keeps the MCP dependency out of LSP-only consumers. Popular p75. |
+| `lspkit-server` | L1 | `-server`, `-live`, `-mcp` | ~8.5k | Everything that builds on `lspkit`. Popular p75. |
 | `lsp-profiler` | L0 | — | ~6.2k | Language-neutral engine. Unchanged. |
 | `lsp-profiler-dotnet` | L1 | — | ~3.9k | Runtime plugin. Separate so non-.NET servers don't pull it in. |
 | `lsp-profiler-python` | L1 | `-python`, `-helper` | ~12.9k | Parked and not published. The elevated helper becomes a `[[bin]]` of its runtime. |

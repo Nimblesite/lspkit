@@ -172,7 +172,7 @@ type VerifierInfo {
   enabled: Bool
 }
 
-# Payload of `experimental.lspVerify` and `lspVerify/capabilities`.
+# Result of `lspVerify/capabilities`.
 type VerifyCapabilities {
   # All registered verifier backends and their current capabilities.
   verifiers: List<VerifierInfo>

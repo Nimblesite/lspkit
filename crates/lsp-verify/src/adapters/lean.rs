@@ -78,7 +78,7 @@ impl VerifierBackend for LeanBackend {
         ctx: &VerifyContext,
         params: &VerifyFileParams,
     ) -> Result<VerificationFileReport, VerifyError> {
-        let bin = ctx.resolve_tool("lean", "lean", "lean", LEAN_INSTALL_HINT)?;
+        let resolved_bin = ctx.resolve_tool("lean", "lean", "lean", LEAN_INSTALL_HINT)?;
         let target =
             paths::resolve_normalized(Path::new(&params.file_path), ctx.workspace_root.as_deref());
         let source = match &params.content {
@@ -91,7 +91,12 @@ impl VerifierBackend for LeanBackend {
         let timeout = ctx.effective_timeout_secs(params.timeout_secs);
         let args = vec!["--json".to_owned(), check_file.path_string()];
         let cwd = target.parent().or(ctx.workspace_root.as_deref());
-        let output = run_command_bounded(&bin, &args, cwd, &[], timeout).await?;
+        let (bin, toolchain) =
+            resolve_lean_invocation(resolved_bin, &target, ctx.workspace_root.as_deref());
+        let env: Vec<(&str, &str)> = toolchain
+            .as_deref()
+            .map_or_default(|tc| vec![("ELAN_TOOLCHAIN", tc)]);
+        let output = run_command_bounded(&bin, &args, cwd, &env, timeout).await?;
         Ok(build_lean_report(
             &paths::normalize_string(&target),
             &source,
@@ -369,4 +374,55 @@ const fn single_line_range(line: i64) -> SourceRange {
         end_line: line,
         end_col: 1,
     }
+}
+
+/// Resolve `(binary_path, optional ELAN_TOOLCHAIN)` so invoking `lean` outside
+/// a `lean-toolchain` directory works even when no global `elan default` is set.
+fn resolve_lean_invocation(
+    bin: std::path::PathBuf,
+    target: &Path,
+    workspace_root: Option<&Path>,
+) -> (std::path::PathBuf, Option<String>) {
+    if std::env::var_os("ELAN_TOOLCHAIN").is_some() {
+        return (bin, None);
+    }
+    if let Some(tc) =
+        read_toolchain_ancestor(target).or_else(|| workspace_root.and_then(read_toolchain_ancestor))
+    {
+        return (bin, Some(tc));
+    }
+    match latest_installed_elan_lean_binary() {
+        Some(direct) => (direct, None),
+        None => (bin, None),
+    }
+}
+
+/// Read a `lean-toolchain` file in `start` or any ancestor directory.
+fn read_toolchain_ancestor(start: &Path) -> Option<String> {
+    let dir = if start.is_dir() {
+        start
+    } else {
+        start.parent()?
+    };
+    let tc_file = lspkit::path::find_ancestor(dir, "lean-toolchain")?;
+    let raw = std::fs::read_to_string(tc_file).ok()?;
+    let trimmed = raw.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_owned())
+}
+
+/// Locate the direct `lean` executable inside the latest installed `~/.elan/toolchains/*`.
+fn latest_installed_elan_lean_binary() -> Option<std::path::PathBuf> {
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
+    let dir = std::path::PathBuf::from(home)
+        .join(".elan")
+        .join("toolchains");
+    let exe_name = if cfg!(windows) { "lean.exe" } else { "lean" };
+    let mut bins: Vec<std::path::PathBuf> = std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path().join("bin").join(exe_name))
+        .filter(|candidate| candidate.is_file())
+        .collect();
+    bins.sort();
+    bins.pop()
 }

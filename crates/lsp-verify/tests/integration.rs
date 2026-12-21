@@ -371,7 +371,11 @@ async fn real_lean4_e2e_verifies_proved_sorry_axiom_failed_and_stale_retirement(
             .verify_file(&file_req(&lean_file, Some("lean"), None))
             .await
             .expect("real lean verify");
-        assert_eq!(&report.verdict, expected, "case {idx}");
+        assert_eq!(
+            &report.verdict, expected,
+            "case {idx} diagnostics: {:?}",
+            report.diagnostics
+        );
         assert_eq!(report.freshness, Freshness::Current);
         if idx == 0 {
             assert_eq!(svc.workspace_report().proved_count, 1);

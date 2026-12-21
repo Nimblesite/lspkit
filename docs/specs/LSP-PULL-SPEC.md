@@ -1,5 +1,7 @@
 # [LSP-PULL] Pull Diagnostic Infrastructure
 
+> 🔥 **Config yes, feature flags never.** Configuration that lets a user turn something **off** is fine. A flag that keeps **backwards compatibility or legacy behaviour** alive is burned with max prejudice, together with the code it guards: there is no backwards compatibility. See [the crate layout rules](lspkit-spec.md#crate-layout).
+
 ## [LSP-PULL-CAPABILITIES] Standard Capability Decoding
 
 Initialization accepts the standard plural `workspace.diagnostics` capability.

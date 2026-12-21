@@ -11,7 +11,7 @@
 //! - [`progress::ProgressSink`] wrapping `window/workDoneProgress`.
 //! - Multi-root [`workspace::Workspace`] tracking.
 //! - [`live`] file watching, debouncing and analysis scheduling.
-//! - `mcp` — an MCP adapter for the same engine (`mcp` feature).
+//! - `mcp` — an MCP adapter for the same engine.
 //! - [`verify`] — the formal verification engine ([LSP-VERIFY]).
 //!
 //! All routing happens against an [`lspkit::EngineApi`] + [`lspkit::vfs::Vfs`]

@@ -15,9 +15,9 @@ eleventyNavigation:
 
 {% shots "sharplsp-processes", "sharplsp-results" %}
 
-## No feature flags
+## Configuration, never feature flags
 
-Every module is always compiled in. lspkit has no cargo features, so there is nothing to turn on: configure behaviour through settings and TOML instead.
+Every module is always compiled in. Options that let you turn behaviour off are configuration: settings, TOML keys and builder options. lspkit never ships a flag that keeps backwards compatibility or legacy behaviour alive; a breaking change replaces the old surface outright.
 
 ## Editor packages
 

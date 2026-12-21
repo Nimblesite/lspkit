@@ -32,8 +32,6 @@ toml.workspace = true
 unicode-ident.workspace = true
 # Dropped sidecar notifications are logged. [MEM-LIFETIME-SIDECAR-NOTIFICATIONS]
 tracing.workspace = true
-
-# Always compiled in: feature flags are illegal. [CRATE-LAYOUT-NO-FEATURE-FLAGS]
 tree-sitter.workspace = true
 tracing-subscriber.workspace = true
 

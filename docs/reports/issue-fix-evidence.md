@@ -5,7 +5,7 @@ Every fix below is proven the same way: put the pre-fix code back, run the named
 The reference-server suites drive the real compiled `diagnostic-reference` binary. Build it after every source change, because it links `lspkit`:
 
 ```sh
-cargo build -p lspkit-server --example diagnostic-reference --features pull --locked
+cargo build -p lspkit-server --example diagnostic-reference --locked
 export LSPKIT_REFERENCE_BIN=$PWD/target/debug/examples/diagnostic-reference
 ```
 
@@ -67,8 +67,8 @@ index 0058be5..eb47a94 100644
 
 ```sh
 git apply red-21.patch   # the diff above
-cargo build -p lspkit-server --example diagnostic-reference --features pull --locked
-cargo nextest run -p lspkit --all-features --test sidecar_disconnect_session
+cargo build -p lspkit-server --example diagnostic-reference --locked
+cargo nextest run -p lspkit --test sidecar_disconnect_session
 ```
 
 ```text
@@ -109,7 +109,7 @@ index d521142..d75f212 100644
 ```
 
 ```sh
-cargo nextest run -p lspkit-server --all-features --test diagnostic_reference cancel_during_a_scan
+cargo nextest run -p lspkit-server --test diagnostic_reference cancel_during_a_scan
 ```
 
 ```text
@@ -362,4 +362,4 @@ Two more Windows-only failures came out of the same work:
 
 ### #42 on Windows
 
-`sh scripts/release-assets.sh 0.0.0-test <dist> win-x64 linux-x64` produces both engine archives and the consumer kit. The kit holds no `bin/` or `obj/` output. With `LSP_PROFILER_DOTNET_ENGINE` pointing at the extracted `win-x64` `lsp-profiler-dotnet-engine.exe`, `cargo nextest run -p lsp-profiler-dotnet --all-features` passes 47 of 48, every .NET e2e session included. The one failure is `engine::tests::a_missing_engine_names_every_place_it_looked`, which checks the message for an absent engine and so needs the variable unset; it passes in `make test`.
+`sh scripts/release-assets.sh 0.0.0-test <dist> win-x64 linux-x64` produces both engine archives and the consumer kit. The kit holds no `bin/` or `obj/` output. With `LSP_PROFILER_DOTNET_ENGINE` pointing at the extracted `win-x64` `lsp-profiler-dotnet-engine.exe`, `cargo nextest run -p lsp-profiler-dotnet` passes 47 of 48, every .NET e2e session included. The one failure is `engine::tests::a_missing_engine_names_every_place_it_looked`, which checks the message for an absent engine and so needs the variable unset; it passes in `make test`.

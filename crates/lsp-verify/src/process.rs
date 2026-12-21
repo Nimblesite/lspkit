@@ -1,10 +1,11 @@
-//! Bounded subprocess execution with automatic kill-on-drop containment.
+//! Bounded subprocess execution: own process group, capped output, whole-tree kill.
 //! Implements [LSP-VERIFY-LIFETIMES].
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
+use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::Command;
 
 use crate::error::VerifyError;
@@ -80,11 +81,114 @@ pub struct ProcessOutput {
     pub duration_ms: i64,
 }
 
-/// Run an external verifier binary with `kill_on_drop(true)` and a strict timeout.
-/// Dropping the returned future (e.g. on `$/cancelRequest`) immediately terminates the child.
+/// Upper bound on bytes captured from each of a verifier's output streams.
+/// A verifier that writes more is killed with its whole process tree ([LSP-VERIFY-LIFETIMES]).
+pub const OUTPUT_LIMIT_BYTES: u64 = 16 * 1024 * 1024;
+
+/// Kills a verifier's whole process tree when dropped: on exit, timeout, overflow or
+/// cancellation. Declared after the child so it drops while the tree is still linked.
+struct ProcessTree(Option<u32>);
+
+impl ProcessTree {
+    /// Kill every process left in the tree; idempotent.
+    fn kill(&self) {
+        if let Some(pid) = self.0 {
+            kill_tree(pid);
+        }
+    }
+}
+
+impl Drop for ProcessTree {
+    fn drop(&mut self) {
+        self.kill();
+    }
+}
+
+/// The child leads its own process group, so the group id is its pid.
+#[cfg(unix)]
+fn kill_tree(pid: u32) {
+    use rustix::io::Errno;
+    use rustix::process::{Pid, Signal, kill_process_group};
+    let Some(group) = i32::try_from(pid).ok().and_then(Pid::from_raw) else {
+        return;
+    };
+    // ESRCH: every process in the group has already exited.
+    if let Err(err) = kill_process_group(group, Signal::KILL)
+        && err != Errno::SRCH
+    {
+        tracing::warn!(pid, %err, "failed to kill verifier process group");
+    }
+}
+
+/// `taskkill /T` walks the tree from the still-running root, so this runs before the
+/// child's own kill-on-drop.
+#[cfg(windows)]
+fn kill_tree(pid: u32) {
+    let killed = std::process::Command::new("taskkill")
+        .args(["/T", "/F", "/PID", &pid.to_string()])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    if let Err(err) = killed {
+        tracing::warn!(pid, %err, "failed to run taskkill on verifier process tree");
+    }
+}
+
+/// Configure a verifier command with piped output, kill-on-drop and its own process group.
+fn contained_command(
+    program: &Path,
+    args: &[String],
+    cwd: Option<&Path>,
+    env: &[(&str, &str)],
+) -> Command {
+    let mut cmd = Command::new(program);
+    let _ = cmd
+        .args(args)
+        .envs(env.iter().copied())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    #[cfg(unix)]
+    let _ = cmd.process_group(0);
+    if let Some(dir) = cwd {
+        let _ = cmd.current_dir(dir);
+    }
+    cmd
+}
+
+/// Read one pipe to its end, failing once it exceeds [`OUTPUT_LIMIT_BYTES`].
+async fn read_capped(
+    pipe: Option<impl AsyncRead + Unpin>,
+    program: &Path,
+) -> Result<String, VerifyError> {
+    let mut bytes = Vec::new();
+    if let Some(pipe) = pipe {
+        let _ = pipe
+            .take(OUTPUT_LIMIT_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .await
+            .map_err(|err| {
+                VerifyError::Other(format!("failed reading {}: {err}", program.display()))
+            })?;
+    }
+    if u64::try_from(bytes.len()).map_or(true, |len| len > OUTPUT_LIMIT_BYTES) {
+        return Err(VerifyError::Other(format!(
+            "{} wrote more than {OUTPUT_LIMIT_BYTES} bytes and was killed",
+            program.display()
+        )));
+    }
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Run an external verifier binary in its own process group with a strict timeout and
+/// capped output. Dropping the returned future (e.g. on `$/cancelRequest`), a timeout, an
+/// output overflow or the verifier's exit kills its whole process tree.
 ///
 /// # Errors
-/// Returns [`VerifyError::Timeout`] on timeout or [`VerifyError::Other`] on spawn/IO failure.
+/// Returns [`VerifyError::Timeout`] on timeout or [`VerifyError::Other`] on spawn/IO
+/// failure or output beyond [`OUTPUT_LIMIT_BYTES`].
 pub async fn run_command_bounded(
     program: &Path,
     args: &[String],
@@ -93,38 +197,41 @@ pub async fn run_command_bounded(
     timeout_secs: u64,
 ) -> Result<ProcessOutput, VerifyError> {
     let started = Instant::now();
-    let mut cmd = Command::new(program);
-    let _ = cmd
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    if let Some(dir) = cwd {
-        let _ = cmd.current_dir(dir);
-    }
-    for (key, val) in env {
-        let _ = cmd.env(key, val);
-    }
-    let child = cmd.spawn().map_err(|err| {
-        VerifyError::Other(format!("failed to spawn {}: {err}", program.display()))
-    })?;
-    let bounded = Duration::from_secs(timeout_secs.max(1));
-    let output = tokio::time::timeout(bounded, child.wait_with_output())
+    let mut child = contained_command(program, args, cwd, env)
+        .spawn()
+        .map_err(|err| {
+            VerifyError::Other(format!("failed to spawn {}: {err}", program.display()))
+        })?;
+    let tree = ProcessTree(child.id());
+    let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
+    // A leftover grandchild holding a pipe would block the reads, so the tree dies as
+    // soon as the root exits.
+    let status = async {
+        let status = child.wait().await.map_err(|err| {
+            VerifyError::Other(format!("failed awaiting {}: {err}", program.display()))
+        });
+        tree.kill();
+        status
+    };
+    let run = async {
+        tokio::try_join!(
+            read_capped(stdout, program),
+            read_capped(stderr, program),
+            status
+        )
+    };
+    let limit = timeout_secs.max(1);
+    let (stdout, stderr, status) = tokio::time::timeout(Duration::from_secs(limit), run)
         .await
         .map_err(|_elapsed| VerifyError::Timeout {
-            timeout_secs: timeout_secs.max(1),
-        })?
-        .map_err(|err| {
-            VerifyError::Other(format!("failed awaiting {}: {err}", program.display()))
-        })?;
-    let duration_ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
+            timeout_secs: limit,
+        })??;
     Ok(ProcessOutput {
-        exit_code: output.status.code(),
-        success: output.status.success(),
-        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
-        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
-        duration_ms,
+        exit_code: status.code(),
+        success: status.success(),
+        stdout,
+        stderr,
+        duration_ms: i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX),
     })
 }
 

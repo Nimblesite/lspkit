@@ -24,5 +24,9 @@ thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 
+# Kill a verifier's whole process group, not just its direct child. [LSP-VERIFY-LIFETIMES]
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true

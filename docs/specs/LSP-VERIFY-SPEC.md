@@ -35,7 +35,7 @@ A change that violates one of these invariants is wrong, regardless of what else
 - **Rust owns computation; UI renders and forwards.** Discovery, subprocess containment, JSON parsing, classification, aggregation, coverage math, and LSP projections live in Rust. The UI renders generated wire types and forwards `workspace/executeCommand` calls.
 - **Zero-footprint default.** A workspace with no matching proof files or explicit configuration spawns zero verifier processes and writes zero files.
 - **Centralized path handling ([LSP-VERIFY-PATHS]).** Rust uses `lspkit::path` exclusively; TypeScript uses `packages/lsp-verify-ui/src/paths.ts` exclusively.
-- **Memory lifetime discipline ([LSP-VERIFY-LIFETIMES]).** Every keyed map in `VerificationService` evicts per-URI state on `forget_document` (`didClose`) and drops all entries on `clear()`. Every spawned verifier child runs with `kill_on_drop(true)` and a bounded timeout. Every long-lived store ships a `Weak` / eviction regression test.
+- **Memory lifetime discipline ([LSP-VERIFY-LIFETIMES]).** Every keyed map in `VerificationService` evicts per-URI state on `forget_document` (`didClose`) and drops all entries on `clear()`. Every spawned verifier runs with `kill_on_drop(true)`, a bounded timeout, capped output and whole-tree kill. Every long-lived store ships a `Weak` / eviction regression test.
 - **No `unwrap()`, `expect()`, `panic!`, indexing, or `as` casts in production code.** Every failure returns a typed `VerifyError`.
 
 ### [LSP-VERIFY-PATHS] Paths and file URIs
@@ -45,7 +45,8 @@ Every path normalization, comparison, extension check, and `file://` URI convers
 ### [LSP-VERIFY-LIFETIMES] Memory lifetimes and process containment
 
 - `VerificationService` holds per-document state in one owned store (`state.rs`). `forget_document(path)` removes that document's report, generation, and diagnostic state immediately; `clear()` resets every map.
-- Every subprocess invocation uses a bounded timeout and `kill_on_drop(true)`. Cancelling a verification future (e.g. via `$/cancelRequest` → `-32800`) terminates the child process immediately and never retains orphaned tasks.
+- Every subprocess invocation uses a bounded timeout and `kill_on_drop(true)`, runs in its own process group (Unix) and has its whole process tree killed when it exits, times out, is cancelled or is dropped (`taskkill /T` on Windows). Cancelling a verification future (e.g. via `$/cancelRequest` → `-32800`) terminates every process the verifier started and never retains orphaned tasks.
+- Each of stdout and stderr is captured up to `OUTPUT_LIMIT_BYTES` (16 MiB); a verifier that writes more is killed with its tree and reported as an error, never buffered without bound.
 - Workspace-configured custom binary paths are rejected with `UNTRUSTED_WORKSPACE` (`-32015`) when the host marks the workspace untrusted.
 
 ## [LSP-VERIFY-VERDICT] Verdict and soundness classification

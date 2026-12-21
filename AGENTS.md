@@ -26,7 +26,8 @@ Reusable Rust components for building language servers, plus the shared CPU and 
 - **All lints on, all at error.** Never suppress a warning (`#[allow]`, `oxlint-disable`, `#pragma warning disable`); fix the code. A rule is off only with a written reason in its config.
 - **No regex or string matching on code or structured data.** Use tree-sitter or a real parser.
 - **Functional style.** `Result`/`Option` over exceptions and null, expressions over statements, pure functions, early returns.
-- **No placeholders, silent no-ops or legacy code.** Silently broken code becomes an explicit error plus a failing test, reported to the user.
+- ⛔️ **Legacy code is ILLEGAL, and so is building on it**: code that does not match the specs, survives only for backwards compatibility, or is superseded by a newer path is deleted on sight. An agent that finds legacy code under the change it is making replaces or deletes that code FIRST, in the same change; it never adds a feature, fix, test or caller on top of it. Never copy it, wrap it, adapt to it or route around it ([CRATE-LAYOUT-NO-LEGACY]).
+- **No placeholders or silent no-ops.** Silently broken code becomes an explicit error plus a failing test, reported to the user.
 - **Files < 500 lines, functions < 20 lines.** Named constants, not literals.
 - **Models are generated with [typeDiagram](https://typediagram.dev/docs/language-reference.html)**, never hand-written or committed.
 - **Global state lives in one `state.rs` per crate** (or the language's equivalent).

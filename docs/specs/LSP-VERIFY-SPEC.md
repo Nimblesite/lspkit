@@ -1,6 +1,6 @@
 # [LSP-VERIFY] Verification Engine Specification (`lspkit_server::verify`)
 
-> 🔥 **Config yes, feature flags never.** Configuration that lets a user turn something **off** is fine. A flag that keeps **backwards compatibility or legacy behaviour** alive is burned with max prejudice, together with the code it guards: there is no backwards compatibility. See [the crate layout rules](lspkit-spec.md#crate-layout).
+> 🔥 **Config yes, feature flags never.** Configuration that lets a user turn something **off** is fine. A flag that keeps **backwards compatibility or legacy behaviour** alive is burned with max prejudice, together with the code it guards: there is no backwards compatibility. **Legacy code is illegal, and so is building on it:** replace or delete it first. See [the crate layout rules](lspkit-spec.md#crate-layout).
 
 **Plan:** [verify-plan.md](../plans/verify-plan.md) · **Wire model:** [verify.td](../models/verify.td) · **Command registry:** [verify-methods.json](../models/verify-methods.json) · **State proofs:** [VerificationState.lean](../../proofs/VerificationState.lean) · **Upstream issue:** [lspkit#82](https://github.com/Nimblesite/lspkit/issues/82)
 

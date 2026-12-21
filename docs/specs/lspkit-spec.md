@@ -1,6 +1,6 @@
 # SPEC — `lspkit`
 
-> 🔥 **Config yes, feature flags never.** Configuration that lets a user turn something **off** is fine. A flag that keeps **backwards compatibility or legacy behaviour** alive is burned with max prejudice, together with the code it guards: there is no backwards compatibility. See [the crate layout rules](lspkit-spec.md#crate-layout).
+> 🔥 **Config yes, feature flags never.** Configuration that lets a user turn something **off** is fine. A flag that keeps **backwards compatibility or legacy behaviour** alive is burned with max prejudice, together with the code it guards: there is no backwards compatibility. **Legacy code is illegal, and so is building on it:** replace or delete it first. See [the crate layout rules](lspkit-spec.md#crate-layout).
 
 ## Identity
 
@@ -38,6 +38,7 @@ Implementation tracker: [docs/plans/release-plan.md](../plans/release-plan.md). 
 - **[CRATE-LAYOUT-NO-NEW-PACKAGES]** 🛑 The three crates above and the one npm package `@nimblesite/lsp-profiler-ui` are the whole published surface. New functionality is a module of an existing package, never a new crate or npm name: the verification engine is `lspkit_server::verify` and its UI is `@nimblesite/lsp-profiler-ui`'s `verify/` folder.
 - **[CRATE-LAYOUT-MODULES]** Each absorbed crate becomes a top-level module with the same name: `lspkit::config`, `lspkit::vfs`, `lspkit::treesitter`, `lspkit::sidecar`, `lspkit_server::live`, `lspkit_server::mcp`, `lspkit_server::verify`. Each module keeps its absorbed crate's coverage floor as a `<crate>::<module>` key in `coverage-thresholds.json`.
 - **[CRATE-LAYOUT-NO-FEATURE-FLAGS]** 🛑 Config yes, feature flags never. Configuration that lets a consumer or user turn something **off** (settings, TOML keys, builder options) is allowed. A flag that keeps **backwards compatibility or legacy behaviour** alive is burned with max prejudice, along with the old API, alias, shim or migration it guards: lspkit keeps no backwards compatibility, and a breaking change replaces the old surface outright. No crate declares `[features]` or an `optional = true` dependency; no code uses `#[cfg(feature = …)]`; no build, test or install command passes `--features` or `--all-features`. Every module (`treesitter`, `tracing_setup`, `pull`, `verify`, …) is compiled in and always on.
+- **[CRATE-LAYOUT-NO-LEGACY]** 🛑 Legacy code is illegal, and building on it is illegal too. Code that does not match the specs, survives only for backwards compatibility, or is superseded by a newer path is deleted on sight. A change that touches legacy code replaces or deletes it first, in the same change, and never adds a feature, fix, test or caller on top of it.
 - **[CRATE-RETIRE]** The six absorbed `lspkit-*` names are already on crates.io at 0.0.1. After the consolidated release ships, delete `lspkit-config`, `lspkit-treesitter`, `lspkit-sidecar`, `lspkit-mcp` and `lspkit-live` on crates.io, and yank `lspkit-vfs` 0.0.1 with a deprecation README pointing to `lspkit::vfs`.
 
 ## Dependency direction (acyclic)

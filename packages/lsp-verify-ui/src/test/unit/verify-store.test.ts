@@ -8,6 +8,7 @@ import {
   badgeForVerdict,
   createVerifyStore,
   formatObligationLabel,
+  gutterMarksForFile,
   isEffectiveProved,
 } from "../../store";
 import type {
@@ -134,6 +135,54 @@ suite("lsp-verify-ui store and verdict/freshness semantics", () => {
 
     store.reset();
     assert.equal(store.statusText.value, undefined);
+  });
+
+  test("gutter marks follow each declaration's own verdict, freshness and file", () => {
+    const failed = sampleObligation({
+      name: "clamp_bad",
+      verdict: { kind: "Failed" },
+      range: { start_line: 7, start_col: 0, end_line: 9, end_col: 0 },
+    });
+    const bridged = sampleObligation({ name: "clamp_code", file_path: "/ws/Clamp.fs" });
+    const stale = sampleObligation({ name: "clamp_old", freshness: { kind: "Stale" } });
+    const report: VerificationWorkspaceReport = {
+      generation: 1,
+      verdict: { kind: "Failed" },
+      freshness: { kind: "Current" },
+      proved_count: 1,
+      failed_count: 1,
+      unknown_count: 0,
+      stale_count: 1,
+      files: [
+        {
+          file_path: "/ws/clamp.muro",
+          verifier_id: "muro",
+          generation: 1,
+          verdict: { kind: "Failed" },
+          freshness: { kind: "Current" },
+          duration_ms: 15,
+          obligations: [sampleObligation(), failed, bridged, stale],
+          diagnostics: [],
+          artifacts: [],
+          witnesses: [],
+        },
+      ],
+      coverage: [],
+    };
+    const marks = gutterMarksForFile(report, "/ws/sub/../clamp.muro", "linux");
+    assert.deepEqual(
+      marks.map((mark) => [mark.line, mark.badge.glyph]),
+      [
+        [1, "✓"],
+        [7, "✗"],
+        [1, "◌"],
+      ],
+      "the bridged obligation is drawn in Clamp.fs, not the book",
+    );
+    assert.equal(marks[1]?.badge.label, "Failed");
+    assert.deepEqual(gutterMarksForFile(report, "/ws/CLAMP.muro", "linux"), [], "posix is case-sensitive");
+    assert.equal(gutterMarksForFile(report, String.raw`/WS/CLAMP.muro`, "win32").length, 3);
+    assert.deepEqual(gutterMarksForFile(undefined, "/ws/clamp.muro", "linux"), []);
   });
 
   test("paths.ts normalizes win32 case-insensitively and posix case-sensitively", () => {

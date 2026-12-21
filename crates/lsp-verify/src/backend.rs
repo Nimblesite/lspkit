@@ -35,7 +35,8 @@ pub struct VerifyConfig {
     pub generate_tests_on_verify: bool,
     /// Optional explicit binary paths keyed by tool name (`muro`, `lean`, etc.).
     pub tool_paths: BTreeMap<String, String>,
-    /// False in an untrusted workspace; blocks workspace-configured custom binary paths.
+    /// False (the default) until the host confirms Workspace Trust; blocks custom binary
+    /// paths and generated-test writes.
     pub trusted_workspace: bool,
 }
 
@@ -48,7 +49,7 @@ impl Default for VerifyConfig {
             default_fuel: DEFAULT_FUEL,
             generate_tests_on_verify: false,
             tool_paths: BTreeMap::new(),
-            trusted_workspace: true,
+            trusted_workspace: false,
         }
     }
 }
@@ -79,7 +80,9 @@ impl VerifyContext {
             let trimmed = configured.trim();
             if !trimmed.is_empty() {
                 if !self.config.trusted_workspace {
-                    return Err(VerifyError::UntrustedWorkspace(tool_key.to_owned()));
+                    return Err(VerifyError::UntrustedWorkspace(format!(
+                        "custom verifier path for '{tool_key}'"
+                    )));
                 }
                 let path =
                     paths::resolve_normalized(Path::new(trimmed), self.workspace_root.as_deref());

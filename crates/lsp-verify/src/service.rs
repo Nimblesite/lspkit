@@ -3,7 +3,7 @@
 
 use std::fmt::Debug;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -15,7 +15,7 @@ use crate::error::VerifyError;
 use crate::paths;
 use crate::state::VerifyStore;
 use crate::wire::{
-    DetectToolsParams, GenerateTestsParams, GeneratedArtifactReport, ToolDetectionEntry,
+    DetectToolsParams, Freshness, GenerateTestsParams, GeneratedArtifactReport, ToolDetectionEntry,
     ToolDetectionReport, VerificationFileReport, VerificationWorkspaceReport, VerifyCapabilities,
     VerifyFileParams, VerifyWorkspaceParams, methods,
 };
@@ -72,118 +72,86 @@ impl VerificationService {
 
     /// Register an additional host-owned backend (e.g. `SharpLsp`'s `LeanTesting`/`LeanCIL`/Sizzle).
     pub fn register_backend(&self, backend: Arc<dyn VerifierBackend>) {
-        if let Ok(mut guard) = self.backends.write() {
-            guard.push(backend);
-        }
+        write(&self.backends).push(backend);
     }
 
     /// Update the active workspace root.
     pub fn set_workspace_root(&self, root: Option<PathBuf>) {
-        if let Ok(mut guard) = self.workspace_root.write() {
-            *guard = root.map(|p| lspkit::path::normalize_path(&p));
-        }
+        *write(&self.workspace_root) = root.map(|p| lspkit::path::normalize_path(&p));
     }
 
     /// Replace the active configuration snapshot.
     pub fn update_config(&self, config: VerifyConfig) {
-        if let Ok(mut guard) = self.config.write() {
-            *guard = config;
-        }
+        *write(&self.config) = config;
     }
 
     /// Snapshot current execution context without holding any lock across `.await`.
     #[must_use]
     pub fn context(&self) -> VerifyContext {
-        let workspace_root = self
-            .workspace_root
-            .read()
-            .ok()
-            .and_then(|guard| guard.clone());
-        let config = self
-            .config
-            .read()
-            .ok()
-            .map_or_default(|guard| guard.clone());
         VerifyContext {
-            workspace_root,
-            config,
+            workspace_root: read(&self.workspace_root).clone(),
+            config: read(&self.config).clone(),
         }
     }
 
     /// Snapshot registered backends without holding the lock across `.await`.
     fn backends_snapshot(&self) -> Vec<Arc<dyn VerifierBackend>> {
-        self.backends
-            .read()
-            .ok()
-            .map_or_default(|guard| guard.iter().map(Arc::clone).collect())
+        read(&self.backends).iter().map(Arc::clone).collect()
     }
 
     /// Immediately retire a document's freshness to `Stale` on edit (`didChange`).
     /// Returns the new monotonic document generation.
     pub fn on_document_changed(&self, file_path: &Path) -> u64 {
         let normalized = paths::normalize_string(file_path);
-        let (next_gen, snapshot) = match self.store.write() {
-            Ok(mut guard) => {
-                let next_gen = guard.mark_stale(&normalized);
-                (next_gen, Some(guard.workspace_report()))
-            }
-            Err(_poisoned) => (0, None),
-        };
-        if let Some(report) = snapshot {
-            self.events.on_state_changed(&report);
-        }
+        // Only a report turning stale changes what the UI shows: repeat keystrokes and
+        // untracked files push nothing.
+        let (next_gen, snapshot) = self.with_store(|guard| {
+            let turns_stale = guard
+                .file_report(&normalized)
+                .is_some_and(|report| report.freshness != Freshness::Stale);
+            let next_gen = guard.mark_stale(&normalized);
+            (next_gen, turns_stale.then(|| guard.workspace_report()))
+        });
+        self.push(snapshot);
         next_gen
     }
 
     /// Evict per-URI state on `didClose` ([LSP-VERIFY-LIFETIMES]).
     pub fn forget_document(&self, file_path: &Path) {
         let normalized = paths::normalize_string(file_path);
-        let snapshot = self.store.write().ok().map(|mut guard| {
+        let snapshot = self.with_store(|guard| {
             guard.forget_document(&normalized);
             guard.workspace_report()
         });
-        if let Some(report) = snapshot {
-            self.events.on_state_changed(&report);
-        }
+        self.push(Some(snapshot));
     }
 
     /// Evict all stored verification state (solution switch or teardown).
     pub fn clear(&self) {
-        let snapshot = self.store.write().ok().map(|mut guard| {
+        let snapshot = self.with_store(|guard| {
             guard.clear();
             guard.workspace_report()
         });
-        if let Some(report) = snapshot {
-            self.events.on_state_changed(&report);
-        }
+        self.push(Some(snapshot));
     }
 
     /// Number of tracked documents currently retained in memory.
     #[must_use]
     pub fn tracked_document_count(&self) -> usize {
-        self.store
-            .read()
-            .ok()
-            .map_or(0, |guard| guard.tracked_count())
+        read(&self.store).tracked_count()
     }
 
     /// Return the current workspace report snapshot.
     #[must_use]
     pub fn workspace_report(&self) -> VerificationWorkspaceReport {
-        self.store.read().ok().map_or_else(
-            || VerifyStore::new().workspace_report(),
-            |guard| guard.workspace_report(),
-        )
+        read(&self.store).workspace_report()
     }
 
     /// Return the latest stored file report for `file_path`, if any.
     #[must_use]
     pub fn file_report(&self, file_path: &Path) -> Option<VerificationFileReport> {
         let key = paths::normalize_string(file_path);
-        self.store
-            .read()
-            .ok()
-            .and_then(|guard| guard.file_report(&key).cloned())
+        read(&self.store).file_report(&key).cloned()
     }
 
     /// Advertise registered verifiers and capabilities (`lspVerify/capabilities`).
@@ -215,7 +183,7 @@ impl VerificationService {
     ) -> Result<(PathBuf, Arc<dyn VerifierBackend>), VerifyError> {
         let resolved =
             paths::resolve_normalized(Path::new(file_path), ctx.workspace_root.as_deref());
-        let backend = self.resolve_backend(verifier_id, &resolved)?;
+        let backend = self.resolve_backend(ctx, verifier_id, &resolved)?;
         Ok((resolved, backend))
     }
 
@@ -223,14 +191,11 @@ impl VerificationService {
     pub async fn detect_tools(&self, params: &DetectToolsParams) -> ToolDetectionReport {
         let ctx = self.context_with_root(params.workspace_root.as_deref());
         let backends = self.backends_snapshot();
+        let scanned = scan_by_backend(ctx.workspace_root.as_deref(), &backends).await;
         let mut tools = Vec::with_capacity(backends.len());
         let mut active = Vec::new();
-        for backend in backends {
+        for (backend, detected_files) in backends.into_iter().zip(scanned) {
             let info = backend.info(&ctx).await;
-            let detected_files = match &ctx.workspace_root {
-                Some(root) => paths::scan_workspace_files(root, |path| backend.handles_file(path)),
-                None => Vec::new(),
-            };
             let explicit = ctx.config.verifiers.iter().any(|v| v == &info.id);
             if explicit || !detected_files.is_empty() {
                 active.push(info.id.clone());
@@ -261,24 +226,31 @@ impl VerificationService {
         &self,
         params: &VerifyFileParams,
     ) -> Result<VerificationFileReport, VerifyError> {
+        self.verify_file_notifying(params, true).await
+    }
+
+    /// [`Self::verify_file`], pushing the workspace report only when `notify` is set.
+    async fn verify_file_notifying(
+        &self,
+        params: &VerifyFileParams,
+        notify: bool,
+    ) -> Result<VerificationFileReport, VerifyError> {
         let ctx = self.context();
         let (resolved, backend) =
             self.resolve_target(&ctx, &params.file_path, params.verifier_id.as_deref())?;
         let key = paths::normalize_string(&resolved);
-        let run_gen = self.begin_run(&key);
+        let run_gen = self.begin_run(&key, notify);
         let result = backend.verify_file(&ctx, params).await;
         match result {
-            Ok(report) => {
+            Ok(mut report) => {
+                // Stored under the key `begin_run` used, however the backend spells it.
+                report.file_path.clone_from(&key);
                 let (stored, ws_snapshot) = self.finish_run(report, run_gen);
-                if let Some(ws) = ws_snapshot {
-                    self.events.on_state_changed(&ws);
-                }
+                self.push(ws_snapshot.filter(|_| notify));
                 Ok(stored)
             }
             Err(err) => {
-                if let Ok(mut guard) = self.store.write() {
-                    guard.mark_stale_if_tracked(&key);
-                }
+                self.fail_run(&key, notify);
                 Err(err)
             }
         }
@@ -296,9 +268,9 @@ impl VerificationService {
         let root = ctx.workspace_root.clone().ok_or_else(|| {
             VerifyError::InvalidParams("workspace_root is required for verifyWorkspace".to_owned())
         })?;
-        let backends = self.select_workspace_backends(params.verifier_ids.as_deref());
-        for backend in backends {
-            let files = paths::scan_workspace_files(&root, |path| backend.handles_file(path));
+        let backends = self.select_workspace_backends(&ctx, params.verifier_ids.as_deref());
+        let scanned = scan_by_backend(Some(&root), &backends).await;
+        for (backend, files) in backends.into_iter().zip(scanned) {
             for file in files {
                 let file_params = VerifyFileParams {
                     file_path: file,
@@ -308,7 +280,7 @@ impl VerificationService {
                     timeout_secs: None,
                     generate_tests: params.generate_tests,
                 };
-                if let Err(err) = self.verify_file(&file_params).await {
+                if let Err(err) = self.verify_file_notifying(&file_params, false).await {
                     tracing::warn!(
                         verifier = backend.id(),
                         error = %err,
@@ -317,7 +289,10 @@ impl VerificationService {
                 }
             }
         }
-        Ok(self.workspace_report())
+        // One push for the whole run, not one full-report clone per file.
+        let report = self.workspace_report();
+        self.events.on_state_changed(&report);
+        Ok(report)
     }
 
     /// Generate tests or Lean cross-check files (`lspVerify/generateTests`).
@@ -374,10 +349,11 @@ impl VerificationService {
     /// Pick a backend by explicit ID or file extension/manifest match.
     fn resolve_backend(
         &self,
+        ctx: &VerifyContext,
         explicit_id: Option<&str>,
         file_path: &Path,
     ) -> Result<Arc<dyn VerifierBackend>, VerifyError> {
-        let backends = self.backends_snapshot();
+        let backends = self.enabled_backends(ctx);
         if let Some(id) = explicit_id {
             return backends
                 .into_iter()
@@ -398,9 +374,10 @@ impl VerificationService {
     /// Filter backends for a workspace scan.
     fn select_workspace_backends(
         &self,
+        ctx: &VerifyContext,
         filter: Option<&[String]>,
     ) -> Vec<Arc<dyn VerifierBackend>> {
-        let all = self.backends_snapshot();
+        let all = self.enabled_backends(ctx);
         let Some(ids) = filter else {
             return all;
         };
@@ -412,13 +389,51 @@ impl VerificationService {
             .collect()
     }
 
+    /// Backends `config.verifiers` enables: every registered one when the list is empty.
+    fn enabled_backends(&self, ctx: &VerifyContext) -> Vec<Arc<dyn VerifierBackend>> {
+        let enabled = &ctx.config.verifiers;
+        self.backends_snapshot()
+            .into_iter()
+            .filter(|b| enabled.is_empty() || enabled.iter().any(|id| id == b.id()))
+            .collect()
+    }
+
     /// Capture current document generation and transition stored state to `Running`.
-    fn begin_run(&self, key: &str) -> u64 {
-        self.store.write().ok().map_or(0, |mut guard| {
+    /// A tracked document's ⟳ is pushed when `notify` is set.
+    fn begin_run(&self, key: &str, notify: bool) -> u64 {
+        let (cur_gen, snapshot) = self.with_store(|guard| {
             let cur_gen = guard.generation_of(key);
             guard.mark_running(key, cur_gen);
-            cur_gen
-        })
+            let tracked = guard.file_report(key).is_some();
+            (
+                cur_gen,
+                (notify && tracked).then(|| guard.workspace_report()),
+            )
+        });
+        self.push(snapshot);
+        cur_gen
+    }
+
+    /// Retire a failed run's tracked report to `Stale`, pushed when `notify` is set.
+    fn fail_run(&self, key: &str, notify: bool) {
+        let snapshot = self.with_store(|guard| {
+            let tracked = guard.file_report(key).is_some();
+            guard.mark_stale_if_tracked(key);
+            (notify && tracked).then(|| guard.workspace_report())
+        });
+        self.push(snapshot);
+    }
+
+    /// Run `change` on the store under its write lock, released before returning.
+    fn with_store<R>(&self, change: impl FnOnce(&mut VerifyStore) -> R) -> R {
+        change(&mut write(&self.store))
+    }
+
+    /// Send a workspace report to the event sink, if there is one.
+    fn push(&self, snapshot: Option<VerificationWorkspaceReport>) {
+        if let Some(report) = snapshot {
+            self.events.on_state_changed(&report);
+        }
     }
 
     /// Record completed report if its generation was not superseded.
@@ -427,14 +442,12 @@ impl VerificationService {
         report: VerificationFileReport,
         run_gen: u64,
     ) -> (VerificationFileReport, Option<VerificationWorkspaceReport>) {
-        let Ok(mut guard) = self.store.write() else {
-            return (report, None);
-        };
-        let key = report.file_path.clone();
-        let accepted = guard.record_report(report.clone(), run_gen);
-        let final_report = guard.file_report(&key).cloned().unwrap_or(report);
-        let ws = accepted.then(|| guard.workspace_report());
-        (final_report, ws)
+        self.with_store(|guard| {
+            let key = report.file_path.clone();
+            let accepted = guard.record_report(report.clone(), run_gen);
+            let final_report = guard.file_report(&key).cloned().unwrap_or(report);
+            (final_report, accepted.then(|| guard.workspace_report()))
+        })
     }
 }
 
@@ -456,4 +469,55 @@ fn decode_optional_params<T: DeserializeOwned>(value: Value) -> Result<T, Verify
 /// Serialize a command result into JSON.
 fn serialize_result<T: serde::Serialize>(value: &T) -> Result<Value, VerifyError> {
     serde_json::to_value(value).map_err(|err| VerifyError::Other(err.to_string()))
+}
+
+/// One bounded workspace walk, off the async runtime, split into each backend's files
+/// (aligned with `backends`). No root, or a failed walk, finds nothing.
+async fn scan_by_backend(
+    root: Option<&Path>,
+    backends: &[Arc<dyn VerifierBackend>],
+) -> Vec<Vec<String>> {
+    let files = match root {
+        Some(root) => {
+            let (root, walkers) = (root.to_path_buf(), backends.to_vec());
+            tokio::task::spawn_blocking(move || {
+                paths::scan_workspace_files(&root, |path| {
+                    walkers.iter().any(|backend| backend.handles_file(path))
+                })
+            })
+            .await
+            .unwrap_or_else(|err| {
+                tracing::warn!(error = %err, "workspace proof-file scan failed");
+                Vec::new()
+            })
+        }
+        None => Vec::new(),
+    };
+    backends
+        .iter()
+        .map(|backend| {
+            files
+                .iter()
+                .filter(|file| backend.handles_file(Path::new(file)))
+                .cloned()
+                .collect()
+        })
+        .collect()
+}
+
+/// Read `lock`, recovering the state a panicking writer left behind rather than
+/// silently dropping it ([LSP-VERIFY-LIFETIMES]).
+fn read<T>(lock: &RwLock<T>) -> RwLockReadGuard<'_, T> {
+    lock.read().unwrap_or_else(|poisoned| {
+        tracing::warn!("recovering lsp-verify state after a panic");
+        poisoned.into_inner()
+    })
+}
+
+/// Write `lock`, recovering the state a panicking writer left behind.
+fn write<T>(lock: &RwLock<T>) -> RwLockWriteGuard<'_, T> {
+    lock.write().unwrap_or_else(|poisoned| {
+        tracing::warn!("recovering lsp-verify state after a panic");
+        poisoned.into_inner()
+    })
 }

@@ -43,7 +43,7 @@ jobs:
     needs: codeql-gate
     runs-on: ubuntu-latest
     # TIMEOUT EXCEPTION: one job stamps, runs the security checks, packages,
-    # signs, cuts the GitHub Release and publishes 3 crates + 1 npm package.
+    # signs, cuts the GitHub Release and publishes 4 crates + 2 npm packages.
     timeout-minutes: 30
     # Protected environment gates the OIDC publishes (reviewer + tag restriction).
     environment: release

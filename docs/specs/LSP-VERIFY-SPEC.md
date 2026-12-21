@@ -35,7 +35,7 @@ A change that violates one of these invariants is wrong, regardless of what else
 - **Rust owns computation; UI renders and forwards.** Discovery, subprocess containment, JSON parsing, classification, aggregation, coverage math, and LSP projections live in Rust. The UI renders generated wire types and forwards `workspace/executeCommand` calls.
 - **Zero-footprint default.** A workspace with no matching proof files or explicit configuration spawns zero verifier processes and writes zero files.
 - **Centralized path handling ([LSP-VERIFY-PATHS]).** Rust uses `lspkit::path` exclusively; TypeScript uses `packages/lsp-verify-ui/src/paths.ts` exclusively.
-- **Memory lifetime discipline ([LSP-VERIFY-LIFETIMES]).** Every keyed map in `VerificationService` evicts per-URI state on `forget_document` (`didClose`) and drops all entries on `clear()`. Every spawned verifier child runs with `kill_on_drop(true)` and a bounded timeout. Every long-lived store ships a `Weak` / eviction regression test.
+- **Memory lifetime discipline ([LSP-VERIFY-LIFETIMES]).** Every keyed map in `VerificationService` evicts per-URI state on `forget_document` (`didClose`) and drops all entries on `clear()`. Every spawned verifier runs with `kill_on_drop(true)`, a bounded timeout, capped output and whole-tree kill. Every long-lived store ships a `Weak` / eviction regression test.
 - **No `unwrap()`, `expect()`, `panic!`, indexing, or `as` casts in production code.** Every failure returns a typed `VerifyError`.
 
 ### [LSP-VERIFY-PATHS] Paths and file URIs
@@ -45,8 +45,11 @@ Every path normalization, comparison, extension check, and `file://` URI convers
 ### [LSP-VERIFY-LIFETIMES] Memory lifetimes and process containment
 
 - `VerificationService` holds per-document state in one owned store (`state.rs`). `forget_document(path)` removes that document's report, generation, and diagnostic state immediately; `clear()` resets every map.
-- Every subprocess invocation uses a bounded timeout and `kill_on_drop(true)`. Cancelling a verification future (e.g. via `$/cancelRequest` → `-32800`) terminates the child process immediately and never retains orphaned tasks.
-- Workspace-configured custom binary paths are rejected with `UNTRUSTED_WORKSPACE` (`-32015`) when the host marks the workspace untrusted.
+- Every subprocess invocation uses a bounded timeout and `kill_on_drop(true)`, runs in its own process group (Unix) and has its whole process tree killed when it exits, times out, is cancelled or is dropped (`taskkill /T` on Windows). Cancelling a verification future (e.g. via `$/cancelRequest` → `-32800`) terminates every process the verifier started and never retains orphaned tasks.
+- Workspace proof-file discovery walks the tree once per request inside `spawn_blocking`, shared by every backend. The walk is bounded by depth (8), directories opened (`MAX_SCAN_DIRS`, 10 000) and matches (2000). It skips symlinks and VCS, build output, dependency and environment folders (`SKIP_DIRS`: `.git`, `node_modules`, `target`, `bin`, `obj`, `build`, `dist`, `out`, `vendor`, `.venv`, …).
+- Each of stdout and stderr is captured up to `OUTPUT_LIMIT_BYTES` (16 MiB); a verifier that writes more is killed with its tree and reported as an error, never buffered without bound.
+- Workspace-configured custom binary paths are rejected with `UNTRUSTED_WORKSPACE` (`-32015`) unless the host marks the workspace trusted; `VerifyConfig::trusted_workspace` defaults to `false`.
+- A non-empty `VerifyConfig::verifiers` enables only those verifiers: verifying with any other one is `VERIFIER_NOT_FOUND` (`-32011`), and workspace runs skip it. `capabilities` and `detectTools` still list every registered verifier.
 
 ## [LSP-VERIFY-VERDICT] Verdict and soundness classification
 
@@ -77,6 +80,7 @@ Aggregation over a list of verdicts is a commutative, associative, idempotent se
 
 - Editing a document immediately advances its generation and sets `freshness = Stale` (`mark_stale_on_edit`).
 - A late result with `res_gen < cur_gen` is discarded (`apply_result`), so cancelled or superseded runs can never overwrite newer state or restore an old `Proved` badge.
+- `lspVerify/stateChanged` pushes the workspace report only on a real change. A single-file verify of a tracked document pushes ⟳ `Running` when it starts and its outcome when it ends: the new report, or `Stale` after a failed run. A workspace run pushes once at its end, not per file. An edit pushes only when a tracked report turns `Stale`: repeat keystrokes and untracked files push nothing.
 - `is_effective_proved(verdict, freshness)` is `true` if and only if `verdict == Verdict::Proved && freshness == Freshness::Current`.
 
 ## [LSP-VERIFY-PROOFS] Lean 4 formal proofs and Rust conformance binding
@@ -125,7 +129,7 @@ Hosts expose every operation via `workspace/executeCommand` under `<prefix>.lspV
 | `-32012` | `TOOL_MISSING` | Required binary absent (includes exact install hint) |
 | `-32013` | `CAPABILITY_UNSUPPORTED` | Operation not advertised by this backend's capabilities |
 | `-32014` | `TIMEOUT` | Verifier exceeded configured timeout and was terminated |
-| `-32015` | `UNTRUSTED_WORKSPACE` | Custom binary path refused in an untrusted workspace |
+| `-32015` | `UNTRUSTED_WORKSPACE` | Custom binary path or generated-test write refused in an untrusted workspace |
 | `-32602` | `INVALID_PARAMS` | Malformed command parameters |
 | `-32800` | `REQUEST_CANCELLED` | Request cancelled via `$/cancelRequest` |
 
@@ -157,15 +161,29 @@ Pinned and verified against **Muro `v0.28.23`** ([GitHub release](https://github
   - C# xUnit tests: `muro emit <file.muro> --backend csharp-test [--impl Type]` ([manual/csharp-test.md](https://github.com/murolang/muro/blob/v0.28.23/manual/csharp-test.md)). Parses `[Xunit.Fact(DisplayName = "<file>:<line> <def>")]` for Go to Proof Definition.
   - Lean 4 kernel emission: `muro emit <file.muro> --backend lean` ([manual/lean.md](https://github.com/murolang/muro/blob/v0.28.23/manual/lean.md)).
 
+#### [LSP-VERIFY-EMIT-CONFINEMENT] Generated-test destinations
+
+`generateTests` writes `<stem>Tests.fs`/`Tests.cs`/`.lean` beside the book, or a client `output_path` resolved against the workspace root. It vets the destination before running the verifier:
+
+- An untrusted workspace never writes (`UNTRUSTED_WORKSPACE`).
+- The destination's folder must already exist. Its canonical path (with `..` and links resolved) must lie inside the canonical workspace root, or inside the book's folder when there is no root. Anything else is `INVALID_PARAMS`.
+- An existing file is replaced only when it carries the verifier's generated marker (Muro `v0.28.23`: `MURO_BOOK` in F#/C#, `-- Generated by muro ` in Lean). A hand-written file is never overwritten (`INVALID_PARAMS`).
+
 ### [LSP-VERIFY-ADAPTER-LEAN] Lean 4 batch adapter
 
-- **Discovery:** Configured path → `PATH` (`lean`, `lake`) → `~/.elan/bin/lean`.
+- **Discovery:** Configured path (used as given) → `PATH` (`lean`, `lake`) → `~/.elan/bin/lean`. Without a configured path, `ELAN_TOOLCHAIN` or a `lean-toolchain` file, the newest installed elan toolchain runs: stable releases before nightlies, versions compared numerically (`v4.19.0` beats `v4.9.0`).
 - **Batch checking (`lean --json <file.lean>`):** Parses Lean's structured JSON diagnostics, extracts top-level `theorem`/`lemma`/`def`/`axiom` declarations, and runs a strict soundness audit:
   - Any error diagnostic → `Verdict::Failed` (or `Unknown { reason: OutOfFuel }` on heartbeat/recursion-depth exhaustion).
   - Any `sorry` / `admit` warning or syntax → `Verdict::Unknown { reason: Hole }`.
   - Any `axiom` declaration → `Verdict::Unknown { reason: AxiomDependency }`.
   - Only clean, kernel-accepted declarations with zero holes and zero custom axioms yield `Verdict::Proved`.
 - **No home-grown infoview in v1:** Users needing interactive tactic goal panes pair this with `vscode-lean4`; `lsp-verify` provides batch checking, soundness audits, Proof Explorer, badges, and CodeLens.
+
+#### [LSP-VERIFY-ADAPTER-LEAN-AXIOMS] Axiom audit
+
+- The checked copy of every file ends with one `#print axioms <qualified name>` per scanned declaration, after the source's last line, so source line numbers never move. Qualified names follow `namespace`/`section`/`mutual`/`end` scopes and `_root_.`.
+- Each audit line's single message decides its declaration: `does not depend on any axioms`, or `depends on axioms: [..]`. Only `propext`, `Classical.choice` and `Quot.sound` are standard. Any other axiom (a custom `axiom`, `Lean.ofReduceBool` from `native_decide`) is `Unknown { AxiomDependency }`. `sorryAx` on a declaration without an error is `Unknown { Hole }`, even when the `sorry` sits in an imported lemma.
+- A declaration whose audit is missing, unreadable or an error (for example an unresolved name) is treated as axiom-dependent: `Proved` always rests on Lean's own audit. Audit messages never appear in the file's diagnostics. An error confined to audit lines does not stop the source from counting as checked.
 
 ## [LSP-VERIFY-UI] Editor UI library (`@nimblesite/lsp-verify-ui`)
 

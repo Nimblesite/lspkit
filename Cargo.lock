@@ -505,6 +505,7 @@ version = "0.0.0-dev"
 dependencies = [
  "async-trait",
  "lspkit",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",

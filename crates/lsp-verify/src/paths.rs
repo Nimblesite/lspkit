@@ -4,8 +4,9 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-/// Directory names skipped during workspace proof-file scans.
-const SKIP_DIRS: [&str; 10] = [
+/// Directory names skipped during workspace proof-file scans: VCS, build output,
+/// dependency and environment folders.
+pub const SKIP_DIRS: [&str; 16] = [
     ".git",
     "node_modules",
     "target",
@@ -15,6 +16,12 @@ const SKIP_DIRS: [&str; 10] = [
     ".vscode-test",
     "dist",
     "out",
+    "build",
+    "vendor",
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".gradle",
     ".deslop",
 ];
 
@@ -23,6 +30,9 @@ const MAX_SCAN_DEPTH: usize = 8;
 
 /// Maximum files returned by one workspace scan to bound memory and latency.
 const MAX_SCAN_FILES: usize = 2000;
+
+/// Maximum directories one workspace scan opens, however few files match.
+pub const MAX_SCAN_DIRS: usize = 10_000;
 
 /// Normalize a path via `lspkit::path::normalize_path` into a UTF-8 string.
 #[must_use]
@@ -113,47 +123,66 @@ pub fn default_tool_dirs() -> Vec<PathBuf> {
     ]
 }
 
-/// Walk `root` (bounded by depth and count) returning normalized paths matching `predicate`.
+/// Walk `root` (bounded by depth, directories visited and matches) returning normalized
+/// paths matching `predicate`. Blocking: async callers run it in `spawn_blocking`.
 #[must_use]
 pub fn scan_workspace_files<F>(root: &Path, predicate: F) -> Vec<String>
 where
     F: Fn(&Path) -> bool,
 {
-    let mut found = BTreeSet::new();
-    walk_bounded(root, 0, &predicate, &mut found);
-    found.into_iter().collect()
+    let mut scan = Scan {
+        found: BTreeSet::new(),
+        dirs: 0,
+    };
+    scan.walk(root, 0, &predicate);
+    scan.found.into_iter().collect()
 }
 
-/// Recursive bounded directory traversal skipping build/VCS directories.
-fn walk_bounded<F>(dir: &Path, depth: usize, predicate: &F, out: &mut BTreeSet<String>)
-where
-    F: Fn(&Path) -> bool,
-{
-    if depth > MAX_SCAN_DEPTH || out.len() >= MAX_SCAN_FILES {
-        return;
+/// Progress of one bounded scan.
+struct Scan {
+    /// Normalized matching paths.
+    found: BTreeSet<String>,
+    /// Directories opened so far.
+    dirs: usize,
+}
+
+impl Scan {
+    /// True once any bound is reached.
+    fn exhausted(&self) -> bool {
+        self.found.len() >= MAX_SCAN_FILES || self.dirs >= MAX_SCAN_DIRS
     }
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        if out.len() >= MAX_SCAN_FILES {
+
+    /// Recursive bounded traversal skipping [`SKIP_DIRS`] and symlinks.
+    fn walk<F>(&mut self, dir: &Path, depth: usize, predicate: &F)
+    where
+        F: Fn(&Path) -> bool,
+    {
+        if depth > MAX_SCAN_DEPTH || self.exhausted() {
             return;
         }
-        let path = entry.path();
-        let Ok(file_type) = entry.file_type() else {
-            continue;
+        self.dirs = self.dirs.saturating_add(1);
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
         };
-        if file_type.is_symlink() {
-            continue;
-        }
-        if file_type.is_dir() {
-            let skip = file_name_lower(&path)
-                .is_some_and(|name| SKIP_DIRS.iter().any(|ignored| *ignored == name));
-            if !skip {
-                walk_bounded(&path, depth.saturating_add(1), predicate, out);
+        for entry in entries.flatten() {
+            if self.exhausted() {
+                return;
             }
-        } else if file_type.is_file() && predicate(&path) {
-            let _ = out.insert(normalize_string(&path));
+            let path = entry.path();
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() && !is_skipped_dir(&path) => {
+                    self.walk(&path, depth.saturating_add(1), predicate);
+                }
+                Ok(kind) if kind.is_file() && predicate(&path) => {
+                    let _ = self.found.insert(normalize_string(&path));
+                }
+                _ => {}
+            }
         }
     }
+}
+
+/// Whether a directory is build output, a dependency cache or VCS metadata.
+fn is_skipped_dir(path: &Path) -> bool {
+    file_name_lower(path).is_some_and(|name| SKIP_DIRS.contains(&name.as_str()))
 }

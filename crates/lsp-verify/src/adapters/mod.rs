@@ -8,8 +8,14 @@ use crate::wire::{
     VerifierInfo, VerifyDiagnostic,
 };
 
+/// Lean binary and elan toolchain selection ([LSP-VERIFY-ADAPTER-LEAN]).
+pub mod elan;
+/// Confined, non-destructive destinations for generated tests ([LSP-VERIFY-EMIT-CONFINEMENT]).
+pub mod emit_destination;
 /// Lean 4 batch checking and soundness audit adapter ([LSP-VERIFY-ADAPTER-LEAN]).
 pub mod lean;
+/// `#print axioms` audit behind every Lean `Proved` ([LSP-VERIFY-ADAPTER-LEAN-AXIOMS]).
+pub mod lean_audit;
 /// Muro `v0.28.23` adapter (`muro check --json`, F#/C# xUnit & Lean emission) ([LSP-VERIFY-ADAPTER-MURO]).
 pub mod muro;
 

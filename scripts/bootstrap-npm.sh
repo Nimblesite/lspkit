@@ -14,17 +14,23 @@ set -euo pipefail
 # shellcheck source=scripts/bootstrap-common.sh
 source "$(dirname "$0")/bootstrap-common.sh"
 
+readonly PACKAGES=(lsp-profiler-ui lsp-verify-ui)
+
 mkdir -p "$work/dist"
-npm run build --prefix "$work/packages/lsp-profiler-ui"
-npm pack "$work/packages/lsp-profiler-ui" --pack-destination "$work/dist"
+for package in "${PACKAGES[@]}"; do
+    npm run build --prefix "$work/packages/$package"
+    npm pack "$work/packages/$package" --pack-destination "$work/dist"
+done
 for tarball in "$work"/dist/*.tgz; do
     bash "$work/scripts/npm-publish-or-skip.sh" "$tarball"
 done
 
-readonly package=@nimblesite/lsp-profiler-ui
-trusts="$(npm trust list "$package" --json)"
-if [ "$(python3 -c 'import json, sys; print(len(json.loads(sys.argv[1])))' "$trusts")" -gt 0 ]; then
-    echo "==> $package already has a Trusted Publisher"
-else
-    npm trust github "$package" --file release.yml --repo Nimblesite/lspkit --env release --allow-publish --yes
-fi
+for package in "${PACKAGES[@]}"; do
+    scoped="@nimblesite/$package"
+    trusts="$(npm trust list "$scoped" --json)"
+    if [ "$(python3 -c 'import json, sys; print(len(json.loads(sys.argv[1])))' "$trusts")" -gt 0 ]; then
+        echo "==> $scoped already has a Trusted Publisher"
+    else
+        npm trust github "$scoped" --file release.yml --repo Nimblesite/lspkit --env release --allow-publish --yes
+    fi
+done

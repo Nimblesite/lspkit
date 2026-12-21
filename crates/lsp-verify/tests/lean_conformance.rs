@@ -8,12 +8,15 @@
 //! - All 20 `aggregate_freshness` unordered multisets up to size 3, AND every
 //!   permutation of each multiset.
 //! - All 27 `(Verdict, Freshness)` pairs for `is_effective_proved`.
-//! - When `lake` is installed on the host, also re-executes Lean live to verify
+//! - Re-executes Lean live (Lean is required, as in CI) to verify
 //!   that `docs/models/verification-state-conformance.json` has zero drift from
 //!   `proofs/VerificationState.lean`.
 
 use std::path::PathBuf;
 use std::process::Command;
+
+#[path = "common/lean_tool.rs"]
+mod lean_tool;
 
 use lsp_verify::state::{
     AxiomUsage, ObligationFacts, aggregate_freshness, aggregate_verdicts, classify_obligation,
@@ -195,11 +198,8 @@ fn rust_state_machine_matches_lean_emitted_conformance_table() {
 }
 
 #[test]
-fn committed_table_matches_live_lean_output_when_lake_is_installed() {
-    let extra = lsp_verify::paths::default_tool_dirs();
-    let Some(lake) = lsp_verify::paths::find_command("lake", &extra) else {
-        return;
-    };
+fn committed_table_matches_live_lean_output() {
+    let lake = lean_tool::require("lake");
     let proofs_dir = workspace_root().expect("workspace root").join("proofs");
     let build = Command::new(&lake)
         .args(["build", "VerificationState"])

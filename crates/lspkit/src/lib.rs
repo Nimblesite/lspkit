@@ -24,11 +24,9 @@ pub mod engine;
 pub mod path;
 pub mod prelude;
 pub mod sidecar;
-#[cfg(feature = "treesitter")]
 pub mod treesitter;
 pub mod vfs;
 
-#[cfg(feature = "tracing-setup")]
 pub mod tracing_setup;
 
 pub use crate::engine::{

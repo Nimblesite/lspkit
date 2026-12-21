@@ -1,7 +1,7 @@
 typeDiagram
 
-# Wire models for the lsp-verify protocol: every request, response, and
-# notification shared by crates/lsp-verify and packages/lsp-verify-ui.
+# Wire models for the lspkit_server::verify protocol: every request, response, and
+# notification shared by crates/lspkit-server/src/verify and packages/lsp-profiler-ui/src/verify.
 # Implements [LSP-VERIFY-WIRE]. Field names are snake_case on both sides.
 # Comments directly above a type, variant, or field become its doc comment.
 

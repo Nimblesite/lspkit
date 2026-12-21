@@ -43,7 +43,6 @@ updates:
   - package-ecosystem: npm
     directories:
       - /packages/lsp-profiler-ui
-      - /packages/lsp-verify-ui
     target-branch: "dependabot-upgrades"
     schedule:
       interval: weekly

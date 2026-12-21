@@ -4,7 +4,7 @@ import VerificationState
 Conformance table emitter for `LspVerify.VerificationState` ([LSP-VERIFY-PROOFS]).
 
 Run via `lake env lean --run VerificationStateTable.lean` inside `proofs/` to
-emit the canonical JSON table verified by `crates/lsp-verify` in CI:
+emit the canonical JSON table verified by `crates/lspkit-server` in CI:
 - All 32 `classifyObligation` inputs (`Bool^5`).
 - All unordered multisets up to size 3 over all 9 `Verdict` values (220 cases).
 - All unordered multisets up to size 3 over all 3 `Freshness` values (20 cases).

@@ -1,6 +1,4 @@
-//! Integration tests for the optional `tracing-setup` feature.
-
-#![cfg(feature = "tracing-setup")]
+//! Integration tests for `lspkit::tracing_setup`.
 
 use std::error::Error;
 

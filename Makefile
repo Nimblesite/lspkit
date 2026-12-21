@@ -43,7 +43,7 @@ COVERAGE_THRESHOLDS_FILE = coverage-thresholds.json
 ## build: Compile/assemble all artifacts
 build:
 	@echo "==> Building..."
-	cargo build --release --workspace --all-features --locked
+	cargo build --release --workspace --locked
 # The exact packaging step release.yml runs: each crate must build from its own
 # tarball with default features, so a release can never fail here first.
 	cargo package --workspace --locked --allow-dirty
@@ -66,18 +66,15 @@ endif
 	$(MAKE) _typediagram_test
 	npm run build --prefix packages/lsp-profiler-ui
 	npm run test:debug --prefix packages/lsp-profiler-ui
-	npm run build --prefix packages/lsp-verify-ui
-	npm run test:unit --prefix packages/lsp-verify-ui
 
 ## lint: Run all linters/analyzers (read-only). Does NOT format.
 lint:
 	@echo "==> Linting..."
-	cargo clippy --release --workspace --all-targets --all-features --locked -- -D warnings
+	cargo clippy --release --workspace --all-targets --locked -- -D warnings
 	$(MAKE) _profiler_spec_check
 	$(MAKE) _verify_spec_check
 	node scripts/link-skills.mjs --check
 	npm run lint --prefix packages/lsp-profiler-ui
-	npm run lint --prefix packages/lsp-verify-ui
 
 ## fmt: Format all code in-place. Pass CHECK=1 for read-only check (CI use).
 fmt:

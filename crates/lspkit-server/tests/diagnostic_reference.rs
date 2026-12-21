@@ -1,6 +1,5 @@
 //! Native CLI sessions prove the public pull-diagnostic consumer contract.
 //! [LSP-PULL-CAPABILITIES] [LSP-PULL-SALSA] [LSP-PULL-CANCELLATION] [LSP-PULL-WATCH]
-#![cfg(feature = "pull")]
 
 mod common;
 

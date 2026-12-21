@@ -20,6 +20,8 @@ Reusable Rust components for building language servers, plus the shared CPU and 
 
 ## Code (every language)
 
+- 🛑 **Feature flags are ILLEGAL** ([CRATE-LAYOUT-NO-FEATURE-FLAGS]). No cargo `[features]`, no `optional = true` dependency, no `#[cfg(feature = …)]`, no `required-features`, no `--features`/`--all-features`, and no runtime toggle that hides finished or half-finished code. Every module is compiled in and always on. **Configuration is fine:** settings, TOML keys and options that change how code behaves are 👍; switches that decide whether code exists are ❌.
+- 🛑 **No new packages** ([CRATE-LAYOUT-NO-NEW-PACKAGES]). The workspace publishes exactly the crates and npm packages listed in the spec. New functionality becomes a module of an existing one (`lspkit_server::verify`, `@nimblesite/lsp-profiler-ui`'s `verify/`), never a new crate or npm name.
 - **Zero duplication.** Run [Deslop](https://deslop.live/docs/for-ai/) `find-similar` before writing code (fused ≥ 0.85 → reuse) and `top-offenders` after. Move code, never copy it.
 - **All lints on, all at error.** Never suppress a warning (`#[allow]`, `oxlint-disable`, `#pragma warning disable`); fix the code. A rule is off only with a written reason in its config.
 - **No regex or string matching on code or structured data.** Use tree-sitter or a real parser.

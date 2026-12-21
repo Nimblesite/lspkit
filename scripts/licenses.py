@@ -18,7 +18,7 @@ RUST_CRATE = "rust-crate"
 def crate_licenses() -> dict[tuple[str, str], str]:
     """Map every crate in the resolved graph to its SPDX license expression."""
     metadata_json = subprocess.run(
-        ["cargo", "metadata", "--format-version", "1", "--locked", "--all-features"],  # noqa: S607
+        ["cargo", "metadata", "--format-version", "1", "--locked"],  # noqa: S607
         capture_output=True,
         check=True,
         text=True,

@@ -10,7 +10,7 @@ cargo llvm-cov clean --workspace
 # test executables live in a separate build directory. Never reuse a caller's override.
 producer_manifest="$(mktemp)"
 trap 'rm -f "$producer_manifest"' EXIT
-cargo build -p lspkit-server --example diagnostic-reference --features pull --locked \
+cargo build -p lspkit-server --example diagnostic-reference --locked \
     --message-format=json-render-diagnostics > "$producer_manifest"
 LSPKIT_REFERENCE_BIN="$(jq -ser '
     [.[] | select(.reason == "compiler-artifact" and .target.name == "diagnostic-reference")
@@ -18,5 +18,5 @@ LSPKIT_REFERENCE_BIN="$(jq -ser '
     | if length == 1 then .[0] else error("expected one real reference producer") end
 ' "$producer_manifest")"
 export LSPKIT_REFERENCE_BIN
-cargo nextest run --workspace --all-targets --all-features --locked
+cargo nextest run --workspace --all-targets --locked
 cargo llvm-cov report --lcov --output-path lcov.info

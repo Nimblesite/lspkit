@@ -1,7 +1,7 @@
 {
   "name": "@nimblesite/lsp-profiler-ui",
   "version": "0.0.0-dev",
-  "description": "Editor-neutral VS Code UI for the lsp-profiler protocol (processes view, CPU heat map, flame graph, memory dashboard, retention graph, autopilot) plus language-neutral Debug Adapter Protocol glue and test harness (debug, debug/testing).",
+  "description": "Editor-neutral VS Code UI for the lsp-profiler protocol (processes view, CPU heat map, flame graph, memory dashboard, retention graph, autopilot), the lspkit_server::verify formal verification UI (Proof Explorer, file badges, gutter icons, status bar) under `verify`, plus language-neutral Debug Adapter Protocol glue and test harness (debug, debug/testing).",
   "license": "MIT",
   "repository": "https://github.com/Nimblesite/lspkit",
   "main": "./out/src/index.js",
@@ -11,12 +11,14 @@
     "out/src",
     "!out/src/test",
     "!out/src/debug/test",
+    "!out/src/verify/test",
     "scripts/contributions.mjs"
   ],
   "engines": {
     "vscode": "^1.99.0"
   },
   "scripts": {
+    "precompile": "node ../../scripts/typediagram/generate.mjs",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
     "build": "npm run compile",
@@ -24,7 +26,7 @@
     "pretest": "node scripts/write-test-host-manifest.mjs",
     "test": "vscode-test && npm run test:debug",
     "test:paths": "mocha --ui tdd out/src/test/suite/paths.test.js",
-    "test:debug": "c8 mocha --ui tdd --timeout 10000 \"out/src/debug/test/**/*.test.js\" \"out/src/test/unit/**/*.test.js\""
+    "test:debug": "c8 mocha --ui tdd --timeout 10000 \"out/src/debug/test/**/*.test.js\" \"out/src/test/unit/**/*.test.js\" \"out/src/verify/test/**/*.test.js\""
   },
   "dependencies": {
     "@preact/signals-core": "^1.14.5"

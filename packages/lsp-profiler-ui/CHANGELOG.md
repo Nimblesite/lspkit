@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The formal verification UI (Proof Explorer, file badges, gutter icons, status bar) ships here as the `verify` export, driven by `lspkit_server::verify`. There is no separate `@nimblesite/lsp-verify-ui` package.
 - `vscode-languageclient` 11 is a supported peer (`^9.0.1 || ^10.1.0 || ^11.0.0`); the package builds and tests against 11.0.0.
 
 - Changing the profiler palette no longer leaves the previous colours' decoration types allocated.

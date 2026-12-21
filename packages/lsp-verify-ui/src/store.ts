@@ -116,6 +116,28 @@ export function badgeForFilePath(
   return match === undefined ? undefined : badgeForVerdict(match.verdict, match.freshness);
 }
 
+/** One Proof Explorer root: a verifier and its visible file reports. */
+export interface VerifierGroup {
+  /** Verifier ID (`muro`, `lean`, a host bridge). */
+  readonly verifierId: string;
+  /** Its file reports, in workspace report order. */
+  readonly files: readonly VerificationFileReport[];
+}
+
+/** Group `report`'s files by verifier, keeping only `verifierFilter` when one is set. */
+export function groupFilesByVerifier(
+  report: VerificationWorkspaceReport | undefined,
+  verifierFilter: string | undefined,
+): readonly VerifierGroup[] {
+  const groups = new Map<string, VerificationFileReport[]>();
+  for (const file of report?.files ?? []) {
+    if (verifierFilter === undefined || file.verifier_id === verifierFilter) {
+      groups.set(file.verifier_id, [...(groups.get(file.verifier_id) ?? []), file]);
+    }
+  }
+  return [...groups.entries()].map(([verifierId, files]) => ({ verifierId, files }));
+}
+
 /** One gutter mark: an obligation's declaration line and its badge. */
 export interface GutterMark {
   /** Zero-based declaration line. */

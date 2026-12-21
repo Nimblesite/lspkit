@@ -5,7 +5,7 @@ import { effect } from "@preact/signals-core";
 import * as vscode from "vscode";
 import { fileNameOf } from "./paths";
 import type { VerifyStore } from "./store";
-import { badgeForVerdict, formatObligationLabel } from "./store";
+import { badgeForVerdict, formatObligationLabel, groupFilesByVerifier } from "./store";
 import type { VerificationFileReport, VerificationObligation } from "./wire-generated";
 
 /** Node variants rendered in the Proof Explorer tree. */
@@ -73,32 +73,11 @@ function observeSignals(...values: readonly unknown[]): number {
   return values.length;
 }
 
-/** Group visible workspace file reports by verifier ID. */
+/** Verifier root nodes for the visible workspace file reports. */
 function buildRootVerifierNodes(store: VerifyStore): ProofTreeNode[] {
-  const report = store.workspaceReport.value;
-  if (report === undefined) {
-    return [];
-  }
-  const wanted = store.filterVerifier.value;
-  const visible = report.files.filter(
-    (file) => wanted === undefined || file.verifier_id === wanted,
+  return groupFilesByVerifier(store.workspaceReport.value, store.filterVerifier.value).map(
+    (group) => ({ kind: "verifier", verifierId: group.verifierId, files: group.files }),
   );
-  return groupFilesByVerifier(visible);
-}
-
-/** Partition `files` into verifier-grouped root nodes. */
-function groupFilesByVerifier(files: readonly VerificationFileReport[]): ProofTreeNode[] {
-  const groups = new Map<string, VerificationFileReport[]>();
-  for (const file of files) {
-    const existing = groups.get(file.verifier_id) ?? [];
-    existing.push(file);
-    groups.set(file.verifier_id, existing);
-  }
-  return [...groups.entries()].map(([verifierId, grouped]) => ({
-    kind: "verifier",
-    verifierId,
-    files: grouped,
-  }));
 }
 
 /** Create a TreeItem for a verifier root node. */

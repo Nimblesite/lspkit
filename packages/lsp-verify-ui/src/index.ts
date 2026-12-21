@@ -1,6 +1,8 @@
 // Public surface of @nimblesite/lsp-verify-ui. Implements [LSP-VERIFY-UI].
 
 import * as vscode from "vscode";
+import type { VerifyCommands } from "./commands";
+import { verifyCommands } from "./commands";
 import { VerifyFileDecorationProvider } from "./decorations";
 import { ProofExplorerProvider } from "./explorer";
 import { VerifyGutterDecorations } from "./gutter";
@@ -11,17 +13,20 @@ import { createVerifyStore } from "./store";
 
 export type { VerifyHost } from "./host";
 export type { ProofTreeNode } from "./explorer";
+export { verifyCommands } from "./commands";
+export type { VerifyCommands } from "./commands";
 export { VerifyFileDecorationProvider } from "./decorations";
 export { ProofExplorerProvider } from "./explorer";
 export { VerifyGutterDecorations } from "./gutter";
 export { VerifyStatusBar } from "./status";
 export { comparablePath, fileNameOf, pathRules } from "./paths";
-export type { GutterMark, ProofBadge, VerifyStore } from "./store";
+export type { GutterMark, ProofBadge, VerifierGroup, VerifyStore } from "./store";
 export {
   badgeForFilePath,
   badgeForVerdict,
   createVerifyStore,
   formatObligationLabel,
+  groupFilesByVerifier,
   gutterMarksForFile,
   formatUnknownReason,
   isEffectiveProved,
@@ -39,7 +44,7 @@ export interface VerifyUiOptions {
 }
 
 /** Mounted verification UI components and disposer. */
-export interface VerifyUi {
+export interface VerifyUi extends VerifyCommands {
   /** Reactive single-root verification store. */
   readonly store: VerifyStore;
   /** Proof Explorer tree data provider. */
@@ -70,6 +75,7 @@ export function registerVerifyUi(
     store,
     explorer,
     decorations,
+    ...verifyCommands(host),
     dispose: (): void => {
       disposeAll(store, subscriptions);
     },

@@ -276,22 +276,18 @@ impl VerificationService {
         let (resolved, backend) =
             self.resolve_target(&ctx, &params.file_path, params.verifier_id.as_deref())?;
         let key = paths::normalize_string(&resolved);
-        let run_gen = self.begin_run(&key);
+        let run_gen = self.begin_run(&key, notify);
         let result = backend.verify_file(&ctx, params).await;
         match result {
             Ok(mut report) => {
                 // Stored under the key `begin_run` used, however the backend spells it.
                 report.file_path.clone_from(&key);
                 let (stored, ws_snapshot) = self.finish_run(report, run_gen);
-                if let Some(ws) = ws_snapshot.filter(|_| notify) {
-                    self.events.on_state_changed(&ws);
-                }
+                self.push(ws_snapshot.filter(|_| notify));
                 Ok(stored)
             }
             Err(err) => {
-                if let Ok(mut guard) = self.store.write() {
-                    guard.mark_stale_if_tracked(&key);
-                }
+                self.fail_run(&key, notify);
                 Err(err)
             }
         }
@@ -440,12 +436,36 @@ impl VerificationService {
     }
 
     /// Capture current document generation and transition stored state to `Running`.
-    fn begin_run(&self, key: &str) -> u64 {
-        self.store.write().ok().map_or(0, |mut guard| {
+    /// A tracked document's ⟳ is pushed when `notify` is set.
+    fn begin_run(&self, key: &str, notify: bool) -> u64 {
+        let (cur_gen, snapshot) = self.store.write().ok().map_or((0, None), |mut guard| {
             let cur_gen = guard.generation_of(key);
             guard.mark_running(key, cur_gen);
-            cur_gen
-        })
+            let tracked = guard.file_report(key).is_some();
+            (
+                cur_gen,
+                (notify && tracked).then(|| guard.workspace_report()),
+            )
+        });
+        self.push(snapshot);
+        cur_gen
+    }
+
+    /// Retire a failed run's tracked report to `Stale`, pushed when `notify` is set.
+    fn fail_run(&self, key: &str, notify: bool) {
+        let snapshot = self.store.write().ok().and_then(|mut guard| {
+            let tracked = guard.file_report(key).is_some();
+            guard.mark_stale_if_tracked(key);
+            (notify && tracked).then(|| guard.workspace_report())
+        });
+        self.push(snapshot);
+    }
+
+    /// Send a workspace report to the event sink, if there is one.
+    fn push(&self, snapshot: Option<VerificationWorkspaceReport>) {
+        if let Some(report) = snapshot {
+            self.events.on_state_changed(&report);
+        }
     }
 
     /// Record completed report if its generation was not superseded.

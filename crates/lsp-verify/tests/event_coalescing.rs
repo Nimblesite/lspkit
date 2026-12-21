@@ -1,5 +1,5 @@
 //! A workspace run pushes one workspace report, not one per file, and edits push only
-//! when a report turns stale. Tests [LSP-VERIFY-FRESHNESS], [LSP-VERIFY-LIFETIMES].
+//! when a report turns stale; single-file runs push ⟳ and their outcome. Tests [LSP-VERIFY-FRESHNESS], [LSP-VERIFY-LIFETIMES].
 #![cfg(unix)]
 
 mod common;
@@ -66,20 +66,60 @@ async fn workspace_runs_and_edits_push_only_real_changes() {
     );
 
     let reverified = svc
-        .verify_file(&VerifyFileParams {
-            file_path: first.to_string_lossy().into_owned(),
-            verifier_id: None,
-            content: None,
-            fuel: None,
-            timeout_secs: Some(10),
-            generate_tests: None,
-        })
+        .verify_file(&single(first))
         .await
         .expect("single verify");
     assert_eq!(reverified.freshness, Freshness::Current);
-    assert_eq!(pushes(&events), 3, "a single-file verify still pushes");
+    assert_eq!(
+        pushes(&events),
+        4,
+        "a single-file verify pushes ⟳ then its result"
+    );
+    assert_eq!(nth_freshness(&events, 2, first), Some(Freshness::Running));
+    assert_eq!(last_freshness(&events, first), Some(Freshness::Current));
+
+    let mut broken = BTreeMap::new();
+    drop(broken.insert("muro".to_owned(), "/nonexistent/muro".to_owned()));
+    svc.update_config(VerifyConfig {
+        tool_paths: broken,
+        trusted_workspace: true,
+        ..VerifyConfig::default()
+    });
+    assert!(
+        svc.verify_file(&single(first)).await.is_err(),
+        "missing tool"
+    );
+    assert_eq!(pushes(&events), 6, "a failed run pushes ⟳ then Stale");
+    assert_eq!(last_freshness(&events, first), Some(Freshness::Stale));
     assert_eq!(
         svc.file_report(Path::new(first)).map(|r| r.freshness),
-        Some(Freshness::Current)
+        Some(Freshness::Stale)
     );
+}
+
+fn single(book: &Path) -> VerifyFileParams {
+    VerifyFileParams {
+        file_path: book.to_string_lossy().into_owned(),
+        verifier_id: None,
+        content: None,
+        fuel: None,
+        timeout_secs: Some(10),
+        generate_tests: None,
+    }
+}
+
+/// Freshness of `book` in the `nth` pushed workspace report.
+fn nth_freshness(events: &RecordingEvents, nth: usize, book: &Path) -> Option<Freshness> {
+    let key = lsp_verify::paths::normalize_string(book);
+    events.reports.lock().ok()?.get(nth).and_then(|report| {
+        report
+            .files
+            .iter()
+            .find(|f| f.file_path == key)
+            .map(|f| f.freshness.clone())
+    })
+}
+
+fn last_freshness(events: &RecordingEvents, book: &Path) -> Option<Freshness> {
+    nth_freshness(events, pushes(events).checked_sub(1)?, book)
 }

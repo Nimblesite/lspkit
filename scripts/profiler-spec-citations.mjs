@@ -37,7 +37,8 @@ const CITATION = /\[([A-Z][A-Z0-9]{2,}(?:-[A-Z0-9]+)+)\]/g;
 const PROFILER_PATHS = [
   "crates/lsp-profiler",
   "packages/lsp-profiler-ui",
-  "docs/models",
+  "docs/models/profiler.td",
+  "docs/models/profiler-methods.json",
   "docs/specs/LSP-PROFILER-SPEC.md",
   "docs/plans/profiler-plan.md",
   "scripts/typediagram",

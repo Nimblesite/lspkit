@@ -66,14 +66,18 @@ endif
 	$(MAKE) _typediagram_test
 	npm run build --prefix packages/lsp-profiler-ui
 	npm run test:debug --prefix packages/lsp-profiler-ui
+	npm run build --prefix packages/lsp-verify-ui
+	npm run test:unit --prefix packages/lsp-verify-ui
 
 ## lint: Run all linters/analyzers (read-only). Does NOT format.
 lint:
 	@echo "==> Linting..."
 	cargo clippy --release --workspace --all-targets --all-features --locked -- -D warnings
 	$(MAKE) _profiler_spec_check
+	$(MAKE) _verify_spec_check
 	node scripts/link-skills.mjs --check
 	npm run lint --prefix packages/lsp-profiler-ui
+	npm run lint --prefix packages/lsp-verify-ui
 
 ## fmt: Format all code in-place. Pass CHECK=1 for read-only check (CI use).
 fmt:
@@ -134,6 +138,15 @@ _typediagram_test:
 ## Every [PROF-*] citation in the profiler resolves to one spec heading.
 _profiler_spec_check:
 	node scripts/profiler-spec-citations.mjs
+
+## Every [LSP-VERIFY-*] citation resolves to one heading in LSP-VERIFY-SPEC.md.
+_verify_spec_check:
+	node scripts/verify-spec-citations.mjs
+
+## Build Lean 4 state proofs and fail closed if the emitted conformance JSON drifts.
+_verify_lean_check:
+	(cd proofs && lake build VerificationState)
+	(cd proofs && lake env lean --run VerificationStateTable.lean) | diff -u docs/models/verification-state-conformance.json -
 
 ## Coverage-gate regression: coarse CLI tests driving the real
 ## _coverage_check target against fixture LCOV/JSON files (missing jq, missing

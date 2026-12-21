@@ -500,6 +500,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "lsp-verify"
+version = "0.0.0-dev"
+dependencies = [
+ "async-trait",
+ "lspkit",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "lspkit"
 version = "0.0.0-dev"
 dependencies = [

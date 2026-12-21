@@ -4,6 +4,7 @@ members = [
     "crates/lspkit",
     "crates/lspkit-server",
     "crates/lsp-profiler",
+    "crates/lsp-verify",
 ]
 
 [workspace.package]

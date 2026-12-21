@@ -168,6 +168,12 @@ Pinned and verified against **Muro `v0.28.23`** ([GitHub release](https://github
   - Only clean, kernel-accepted declarations with zero holes and zero custom axioms yield `Verdict::Proved`.
 - **No home-grown infoview in v1:** Users needing interactive tactic goal panes pair this with `vscode-lean4`; `lsp-verify` provides batch checking, soundness audits, Proof Explorer, badges, and CodeLens.
 
+#### [LSP-VERIFY-ADAPTER-LEAN-AXIOMS] Axiom audit
+
+- The checked copy of every file ends with one `#print axioms <qualified name>` per scanned declaration, after the source's last line, so source line numbers never move. Qualified names follow `namespace`/`section`/`mutual`/`end` scopes and `_root_.`.
+- Each audit line's single message decides its declaration: `does not depend on any axioms`, or `depends on axioms: [..]`. Only `propext`, `Classical.choice` and `Quot.sound` are standard. Any other axiom (a custom `axiom`, `Lean.ofReduceBool` from `native_decide`) is `Unknown { AxiomDependency }`. `sorryAx` on a declaration without an error is `Unknown { Hole }`, even when the `sorry` sits in an imported lemma.
+- A declaration whose audit is missing, unreadable or an error (for example an unresolved name) is treated as axiom-dependent: `Proved` always rests on Lean's own audit. Audit messages never appear in the file's diagnostics. An error confined to audit lines does not stop the source from counting as checked.
+
 ## [LSP-VERIFY-UI] Editor UI library (`@nimblesite/lsp-verify-ui`)
 
 `@nimblesite/lsp-verify-ui` consumes `wire-generated.ts` directly (zero duplicate model interfaces) and stores all reactive state in one `VerifyStore` built on `@preact/signals-core` signals:

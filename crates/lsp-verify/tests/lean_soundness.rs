@@ -13,6 +13,20 @@ fn error_at(line: i64, message: &str) -> String {
     )
 }
 
+/// What Lean prints for the `#print axioms` lines appended after `SOURCE`'s five lines.
+fn clean_audit() -> String {
+    ["a", "b"]
+        .iter()
+        .zip(6..)
+        .map(|(name, line)| {
+            format!(
+                "{{\"severity\":\"information\",\"data\":\"'{name}' does not depend on any axioms\",\"pos\":{{\"line\":{line},\"column\":0}}}}\n"
+            )
+        })
+        .collect::<Vec<_>>()
+        .concat()
+}
+
 fn verdicts(report: &lsp_verify::wire::VerificationFileReport) -> Vec<(String, Verdict)> {
     report
         .obligations
@@ -85,7 +99,7 @@ fn header_error_proves_nothing() {
 /// An error inside one theorem still lets Lean check the others: the clean one stays proved.
 #[test]
 fn localized_error_fails_only_its_declaration() {
-    let stdout = error_at(5, "type mismatch");
+    let stdout = error_at(5, "type mismatch") + &clean_audit();
     let report = build_lean_report("/ws/a.lean", SOURCE, &stdout, "", false, 5);
     assert_eq!(report.verdict, Verdict::Failed, "the file has an error");
     assert_eq!(
@@ -103,7 +117,7 @@ fn heartbeat_timeout_is_unknown_out_of_fuel() {
     let stdout = error_at(
         3,
         "(deterministic) timeout at `isDefEq`, maximum number of heartbeats (2) has been reached",
-    );
+    ) + &clean_audit();
     let report = build_lean_report("/ws/a.lean", SOURCE, &stdout, "", false, 5);
     let by_name = verdicts(&report);
     assert_eq!(
@@ -122,7 +136,7 @@ fn heartbeat_timeout_is_unknown_out_of_fuel() {
 /// A clean run with exit 0 proves every declaration.
 #[test]
 fn clean_run_proves_every_declaration() {
-    let report = build_lean_report("/ws/a.lean", SOURCE, "", "", true, 5);
+    let report = build_lean_report("/ws/a.lean", SOURCE, &clean_audit(), "", true, 5);
     assert_eq!(report.verdict, Verdict::Proved);
     assert_eq!(report.obligations.len(), 2);
     assert!(
@@ -131,4 +145,43 @@ fn clean_run_proves_every_declaration() {
             .iter()
             .all(|o| o.verdict == Verdict::Proved)
     );
+}
+
+/// Without Lean's `#print axioms` answer a clean run proves nothing: the axioms are unknown.
+#[test]
+fn missing_axiom_audit_proves_nothing() {
+    let report = build_lean_report("/ws/a.lean", SOURCE, "", "", true, 5);
+    let unknown = Verdict::Unknown {
+        reason: UnknownReason::AxiomDependency,
+    };
+    assert_eq!(report.verdict, unknown);
+    assert_eq!(
+        verdicts(&report),
+        [("a".to_owned(), unknown.clone()), ("b".to_owned(), unknown)]
+    );
+    assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
+}
+
+/// A hidden `sorryAx` (a `sorry` in an imported lemma) is a hole even with no local warning.
+#[test]
+fn imported_sorry_is_a_hole() {
+    let stdout = clean_audit().replacen(
+        "does not depend on any axioms",
+        "depends on axioms: [propext, sorryAx]",
+        1,
+    );
+    let report = build_lean_report("/ws/a.lean", SOURCE, &stdout, "", true, 5);
+    assert_eq!(
+        verdicts(&report),
+        [
+            (
+                "a".to_owned(),
+                Verdict::Unknown {
+                    reason: UnknownReason::Hole
+                }
+            ),
+            ("b".to_owned(), Verdict::Proved)
+        ]
+    );
+    assert!(report.obligations.iter().all(|o| o.axioms.is_empty()));
 }

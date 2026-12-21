@@ -6,6 +6,9 @@ use std::path::Path;
 use async_trait::async_trait;
 use serde::Deserialize;
 
+use crate::adapters::lean_audit::{
+    AxiomAudit, audited_source, namespaces_by_line, qualified_name, split_audit,
+};
 use crate::adapters::{ToolVerifierSpec, current_file_report, probe_tool_verifier_info};
 use crate::backend::{VerifierBackend, VerifyContext};
 use crate::error::VerifyError;
@@ -87,7 +90,7 @@ impl VerifierBackend for LeanBackend {
                 VerifyError::Other(format!("failed reading {}: {err}", target.display()))
             })?,
         };
-        let check_file = CheckTarget::prepare(&target, params.content.as_deref(), "lean")?;
+        let check_file = CheckTarget::prepare(&target, Some(&lean_audit_source(&source)), "lean")?;
         let timeout = ctx.effective_timeout_secs(params.timeout_secs);
         let args = vec!["--json".to_owned(), check_file.path_string()];
         let cwd = target.parent().or(ctx.workspace_root.as_deref());
@@ -134,8 +137,10 @@ struct LeanJsonPos {
 /// Extracted top-level Lean declaration header.
 #[derive(Debug)]
 struct LeanDecl {
-    /// Declaration name.
+    /// Declaration name as written, without any `_root_.` prefix.
     name: String,
+    /// Fully qualified name `#print axioms` resolves.
+    qualified: String,
     /// Obligation category.
     kind: ObligationKind,
     /// Zero-based start line.
@@ -156,8 +161,15 @@ pub fn build_lean_report(
     exit_ok: bool,
     duration_ms: i64,
 ) -> VerificationFileReport {
-    let mut diagnostics = parse_lean_json_lines(stdout);
     let decls = scan_lean_declarations(source);
+    let first_audit_line = i64::try_from(source.lines().count()).unwrap_or(i64::MAX);
+    let all = parse_lean_json_lines(stdout);
+    let audit_failed = all.iter().any(|d| {
+        d.range.start_line >= first_audit_line && d.severity == DiagnosticSeverityKind::Error
+    });
+    let (mut diagnostics, audits) = split_audit(all, first_audit_line, decls.len());
+    // An unresolvable audit name fails the run after the source checked cleanly.
+    let exit_ok = exit_ok || (audit_failed && stderr.trim().is_empty() && !has_error(&diagnostics));
     // Decided before the stderr fallback, which no declaration owns.
     let checked = exit_ok || failure_is_localized(&decls, &diagnostics);
     if diagnostics.is_empty() && !exit_ok && !stderr.trim().is_empty() {
@@ -169,7 +181,7 @@ pub fn build_lean_report(
             related: Vec::new(),
         });
     }
-    let obligations = classify_lean_declarations(file_path, &decls, &diagnostics, checked);
+    let obligations = classify_lean_declarations(file_path, &decls, &audits, &diagnostics, checked);
     let verdict = compute_lean_file_verdict(&obligations, &diagnostics, exit_ok);
     current_file_report(
         file_path,
@@ -179,6 +191,24 @@ pub fn build_lean_report(
         obligations,
         diagnostics,
     )
+}
+
+/// The source with a `#print axioms` command appended for every declaration, so each
+/// verdict rests on Lean's own axiom audit ([LSP-VERIFY-ADAPTER-LEAN-AXIOMS]).
+#[must_use]
+pub fn lean_audit_source(source: &str) -> String {
+    let names: Vec<String> = scan_lean_declarations(source)
+        .into_iter()
+        .map(|decl| decl.qualified)
+        .collect();
+    audited_source(source, &names)
+}
+
+/// True when any diagnostic is an error.
+fn has_error(diagnostics: &[VerifyDiagnostic]) -> bool {
+    diagnostics
+        .iter()
+        .any(|d| d.severity == DiagnosticSeverityKind::Error)
 }
 
 /// Whether a failed run still checked its error-free declarations: only when it
@@ -236,37 +266,38 @@ fn parse_lean_json_lines(stdout: &str) -> Vec<VerifyDiagnostic> {
 
 /// Scan top-level `theorem`, `lemma`, `def`, and `axiom` spans in a Lean source file.
 fn scan_lean_declarations(source: &str) -> Vec<LeanDecl> {
-    let lines: Vec<&str> = source.lines().collect();
-    let total = i64::try_from(lines.len()).unwrap_or(0);
-    let mut headers: Vec<(i64, String, ObligationKind, bool)> = Vec::new();
-    for (idx, line) in lines.iter().enumerate() {
-        let trimmed = line.trim_start();
-        let stripped = strip_visibility_prefix(trimmed);
-        if let Some((kind, is_axiom, rest)) = match_decl_keyword(stripped)
-            && let Some(name) = rest.split_whitespace().next()
-        {
-            let clean_name = name.trim_end_matches([':', '(', '{', '[']);
-            if !clean_name.is_empty() {
-                let line_i64 = i64::try_from(idx).unwrap_or(0);
-                headers.push((line_i64, clean_name.to_owned(), kind, is_axiom));
-            }
-        }
-    }
-    let mut decls = Vec::with_capacity(headers.len());
-    for (i, (start_line, name, kind, is_axiom)) in headers.iter().enumerate() {
-        let next_start = headers
-            .get(i.saturating_add(1))
-            .map_or(total, |(next_line, _, _, _)| *next_line);
-        let end_line = next_start.saturating_sub(1).max(*start_line);
-        decls.push(LeanDecl {
-            name: name.clone(),
-            kind: kind.clone(),
-            start_line: *start_line,
-            end_line,
-            is_axiom: *is_axiom,
-        });
+    let namespaces = namespaces_by_line(source);
+    let mut decls: Vec<LeanDecl> = source
+        .lines()
+        .zip(&namespaces)
+        .enumerate()
+        .filter_map(|(idx, (line, namespace))| decl_header(idx, line, namespace))
+        .collect();
+    let total = i64::try_from(namespaces.len()).unwrap_or(0);
+    let starts: Vec<i64> = decls.iter().skip(1).map(|d| d.start_line).collect();
+    for (decl, next_start) in decls.iter_mut().zip(starts.into_iter().chain([total])) {
+        decl.end_line = next_start.saturating_sub(1).max(decl.start_line);
     }
     decls
+}
+
+/// The declaration a line opens, if any; its end line is filled in by the caller.
+fn decl_header(idx: usize, line: &str, namespace: &str) -> Option<LeanDecl> {
+    let (kind, is_axiom, rest) = match_decl_keyword(strip_visibility_prefix(line.trim_start()))?;
+    let written = rest
+        .split_whitespace()
+        .next()?
+        .trim_end_matches([':', '(', '{', '[']);
+    let name = written.strip_prefix("_root_.").unwrap_or(written);
+    let start_line = i64::try_from(idx).unwrap_or(0);
+    (!name.is_empty()).then(|| LeanDecl {
+        name: name.to_owned(),
+        qualified: qualified_name(namespace, written),
+        kind,
+        start_line,
+        end_line: start_line,
+        is_axiom,
+    })
 }
 
 /// Strip optional `private ` / `protected ` / `noncomputable ` modifiers.
@@ -298,6 +329,7 @@ fn match_decl_keyword(line: &str) -> Option<(ObligationKind, bool, &str)> {
 fn classify_lean_declarations(
     file_path: &str,
     decls: &[LeanDecl],
+    audits: &[AxiomAudit],
     diagnostics: &[VerifyDiagnostic],
     checked: bool,
 ) -> Vec<VerificationObligation> {
@@ -312,9 +344,12 @@ fn classify_lean_declarations(
         let has_error = local_diags
             .iter()
             .any(|d| d.severity == DiagnosticSeverityKind::Error);
-        let has_hole = local_diags
-            .iter()
-            .any(|d| d.message.contains("uses 'sorry'") || d.message.contains("admit"));
+        let audit = audits.get(idx).cloned().unwrap_or_default();
+        // Lean elaborates a failed declaration to `sorryAx`: that is the error, not a hole.
+        let has_hole = (audit.uses_sorry && !has_error)
+            || local_diags
+                .iter()
+                .any(|d| d.message.contains("uses 'sorry'") || d.message.contains("admit"));
         let out_of_fuel = local_diags.iter().any(|d| {
             d.message.contains("deterministic timeout")
                 || d.message.contains("(deterministic) timeout")
@@ -326,13 +361,13 @@ fn classify_lean_declarations(
             accepted,
             has_hole,
             out_of_fuel,
-            axiom_usage: AxiomUsage::from_flags(false, decl.is_axiom),
+            axiom_usage: AxiomUsage::from_flags(audit.depends_on_axiom(), decl.is_axiom),
         });
         let reason = local_diags.first().map(|d| d.message.clone());
         let axioms = if decl.is_axiom {
             vec![decl.name.clone()]
         } else {
-            Vec::new()
+            audit.custom
         };
         obligations.push(VerificationObligation {
             id: format!("lean:{file_path}:{}:{idx}", decl.name),
@@ -372,10 +407,7 @@ fn compute_lean_file_verdict(
     diagnostics: &[VerifyDiagnostic],
     exit_ok: bool,
 ) -> Verdict {
-    let any_error = diagnostics
-        .iter()
-        .any(|d| d.severity == DiagnosticSeverityKind::Error);
-    if any_error || (!exit_ok && obligations.is_empty()) {
+    if has_error(diagnostics) || (!exit_ok && obligations.is_empty()) {
         return Verdict::Failed;
     }
     if obligations.is_empty() {

@@ -40,7 +40,7 @@ const MODELS = [
     outRust: "crates/lspkit-server/src/verify/wire_generated.rs",
     outTs: "packages/lsp-profiler-ui/src/verify/wire-generated.ts",
     meta: {
-      label: "lspkit_server::verify",
+      label: "lspkit-server verify",
       methodsCitation: "LSP-VERIFY-WIRE-METHODS",
       errorsCitation: "LSP-VERIFY-ERRORS",
     },

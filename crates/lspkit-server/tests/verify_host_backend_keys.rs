@@ -72,7 +72,9 @@ async fn results_are_stored_under_the_documents_own_key() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let file = tmp.path().join("Ledger.bridge");
     std::fs::write(&file, "law").expect("write");
-    let svc = VerificationService::new(vec![Arc::new(RespellingBridge)], Arc::new(NoopEvents));
+    // A host registers its bridge after building the service. [LSP-VERIFY-BOUNDARY]
+    let svc = VerificationService::new(Vec::new(), Arc::new(NoopEvents));
+    svc.register_backend(Arc::new(RespellingBridge));
     let params = VerifyFileParams {
         file_path: file.to_string_lossy().into_owned(),
         verifier_id: None,

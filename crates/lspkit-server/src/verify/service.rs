@@ -10,14 +10,14 @@ use serde_json::Value;
 
 use crate::verify::adapters::{LeanBackend, MuroBackend};
 use crate::verify::backend::{VerifierBackend, VerifyConfig, VerifyContext};
-use crate::verify::commands;
+use crate::verify::commands::{self, Method};
 use crate::verify::error::VerifyError;
 use crate::verify::paths;
 use crate::verify::state::VerifyStore;
 use crate::verify::wire::{
     DetectToolsParams, Freshness, GenerateTestsParams, GeneratedArtifactReport, ToolDetectionEntry,
     ToolDetectionReport, VerificationFileReport, VerificationWorkspaceReport, VerifyCapabilities,
-    VerifyFileParams, VerifyWorkspaceParams, methods,
+    VerifyFileParams, VerifyWorkspaceParams,
 };
 
 /// Callback sink notified whenever workspace verification state changes.
@@ -323,26 +323,23 @@ impl VerificationService {
             VerifyError::InvalidParams(format!("unknown verify command '{command}'"))
         })?;
         match method {
-            methods::CAPABILITIES => serialize_result(&self.capabilities().await),
-            methods::DETECT_TOOLS => {
+            Method::Capabilities => serialize_result(&self.capabilities().await),
+            Method::DetectTools => {
                 let p: DetectToolsParams = decode_optional_params(params)?;
                 serialize_result(&self.detect_tools(&p).await)
             }
-            methods::VERIFY_FILE => {
+            Method::VerifyFile => {
                 let p: VerifyFileParams = decode_params(params)?;
                 serialize_result(&self.verify_file(&p).await?)
             }
-            methods::VERIFY_WORKSPACE => {
+            Method::VerifyWorkspace => {
                 let p: VerifyWorkspaceParams = decode_optional_params(params)?;
                 serialize_result(&self.verify_workspace(&p).await?)
             }
-            methods::GENERATE_TESTS => {
+            Method::GenerateTests => {
                 let p: GenerateTestsParams = decode_params(params)?;
                 serialize_result(&self.generate_tests(&p).await?)
             }
-            _ => Err(VerifyError::InvalidParams(format!(
-                "unsupported method '{method}'"
-            ))),
         }
     }
 

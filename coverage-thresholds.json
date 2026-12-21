@@ -11,6 +11,6 @@
     "lspkit-server": 97,
     "lspkit-server::live": 94,
     "lspkit-server::mcp": 100,
-    "lspkit-server::verify": 88
+    "lspkit-server::verify": 96
   }
 }

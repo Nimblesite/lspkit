@@ -47,6 +47,7 @@ pub fn obligation_badge(obl: &VerificationObligation) -> String {
         format!("{base} · model only, not linked to code")
     } else if let Some(bridge) = &obl.bridge
         && bridge.drifted
+        && obl.freshness == Freshness::Current
     {
         format!("{base} · the code changed since this proof was reviewed")
     } else {

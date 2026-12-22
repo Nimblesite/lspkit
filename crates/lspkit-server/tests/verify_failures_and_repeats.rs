@@ -197,6 +197,13 @@ fn a_promise_two_checks_agree_on_is_counted_once() {
     );
     assert_eq!((disagree.proved_count, disagree.unknown_count), (1, 1));
 
+    let linked = both(
+        vec![at("own", 1, proved())],
+        vec![at("project", 1, Verdict::Failed)],
+    );
+    assert_eq!(ids(&linked), ["project"], "the code broke its link");
+    assert_eq!((linked.proved_count, linked.failed_count), (0, 1));
+
     let more = both(
         vec![at("own", 1, proved()), at("extra", 2, proved())],
         vec![at("project", 1, proved())],
@@ -238,6 +245,17 @@ fn a_stale_result_is_not_the_same_as_a_current_one() {
     let edited = store.workspace_report();
     assert_eq!(ids(&edited), ["own", "project"]);
     assert_eq!((edited.proved_count, edited.stale_count), (1, 1));
+
+    let run = store.begin_run("/w/Laws.lean");
+    let rows = vec![row("own", "/w/Laws.lean", 1, Verdict::Proved)];
+    assert!(store.record_report(report("/w/Laws.lean", Verdict::Proved, rows), run));
+    assert!(store.mark_stale("/w/App.fsproj").is_some(), "tracked");
+    let code_changed = store.workspace_report();
+    assert_eq!(ids(&code_changed), ["project"], "the linked result wins");
+    assert_eq!(
+        (code_changed.proved_count, code_changed.stale_count),
+        (0, 1)
+    );
 }
 
 #[test]

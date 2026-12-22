@@ -105,7 +105,14 @@ fn every_state_reads_as_plain_words() {
             assert_eq!(obligation_badge(&row), expected);
             row.bridge = Some(link(true));
             let badge = obligation_badge(&row);
-            assert!(badge.contains("since this proof was reviewed"), "{badge}");
+            let checked = expected == words;
+            assert!(badge.starts_with(expected), "{badge} is not {expected}");
+            assert_eq!(badge.contains("since this proof was reviewed"), checked);
+            assert_eq!(
+                badge == expected,
+                !checked,
+                "a change is told once: {badge}"
+            );
         }
     }
 }

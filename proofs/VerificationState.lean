@@ -389,46 +389,82 @@ theorem no_failure_is_invented (file : Verdict) (rows : List Verdict) (h : file 
     withFailure file rows = rows := by
   simp [withFailure, h]
 
-/-- The rows of a file's own check left once a project's rows at the same place each
-    account for one equal row. Mirrors `drop_repeats` in `state.rs`
-    ([LSP-VERIFY-GENERIC-ONCE]). -/
-def dropRepeats [DecidableEq α] : List α → List α → List α
+/-- A row's verdict and freshness. -/
+abbrev Shown := Verdict × Freshness
+
+/-- The project's row that accounts for `row`, if any: the first, when `row` is merely
+    proved, and otherwise one that says the same. Mirrors the search in `drop_repeats`. -/
+def account (row : Shown) (said : List Shown) : Option Shown :=
+  said.find? (fun other => isEffectiveProved row.1 row.2 || other == row)
+
+/-- The rows of a file's own check left beside a project's rows at the same place.
+    Mirrors `drop_repeats` in `state.rs` ([LSP-VERIFY-GENERIC-ONCE]). -/
+def dropRepeats : List Shown → List Shown → List Shown
   | [], _ => []
   | row :: rest, said =>
-    if row ∈ said then dropRepeats rest (said.erase row) else row :: dropRepeats rest said
+    match account row said with
+    | some other => dropRepeats rest (said.erase other)
+    | none => row :: dropRepeats rest said
 
-theorem repeats_lose_nothing [DecidableEq α] (own said : List α) (row : α) (h : row ∈ own) :
+/-- A row that is not merely proved is still there, here or word for word in the project's. -/
+theorem repeats_lose_nothing (own said : List Shown) (row : Shown) (h : row ∈ own)
+    (news : isEffectiveProved row.1 row.2 = false) :
     row ∈ dropRepeats own said ∨ row ∈ said := by
   induction own generalizing said with
   | nil => contradiction
   | cons head tail ih =>
-    by_cases hs : head ∈ said
-    · rcases List.mem_cons.mp h with rfl | ht
-      · exact Or.inr hs
-      · rcases ih (said.erase head) ht with hd | he
-        · exact Or.inl (by simpa [dropRepeats, hs] using hd)
-        · exact Or.inr (List.mem_of_mem_erase he)
-    · rcases List.mem_cons.mp h with rfl | ht
-      · exact Or.inl (by simp [dropRepeats, hs])
+    cases found : account head said with
+    | none =>
+      rcases List.mem_cons.mp h with rfl | ht
+      · exact Or.inl (by simp [dropRepeats, found])
       · rcases ih said ht with hd | he
-        · exact Or.inl (by simp [dropRepeats, hs, hd])
+        · exact Or.inl (by simp [dropRepeats, found, hd])
         · exact Or.inr he
+    | some other =>
+      rcases List.mem_cons.mp h with rfl | ht
+      · have same := List.find?_some found
+        have there := List.mem_of_find?_eq_some found
+        simp [news] at same
+        exact Or.inr (same ▸ there)
+      · rcases ih (said.erase other) ht with hd | he
+        · exact Or.inl (by simpa [dropRepeats, found] using hd)
+        · exact Or.inr (List.mem_of_mem_erase he)
 
 /-- Every promise is still counted: a repeat goes only against a row that stands for it. -/
-theorem repeats_keep_the_count [DecidableEq α] (own said : List α) :
+theorem repeats_keep_the_count (own said : List Shown) :
     own.length ≤ (dropRepeats own said).length + said.length := by
   induction own generalizing said with
   | nil => simp
   | cons head tail ih =>
-    by_cases hs : head ∈ said
-    · have shorter := List.length_erase_of_mem hs
-      have some := List.length_pos_of_mem hs
-      have rest := ih (said.erase head)
-      simp only [dropRepeats, hs, if_true, List.length_cons]
+    cases found : account head said with
+    | none =>
+      have rest := ih said
+      simp only [dropRepeats, found, List.length_cons]
       omega
-    · have rest := ih said
-      simp only [dropRepeats, hs, if_false, List.length_cons]
+    | some other =>
+      have there := List.mem_of_find?_eq_some found
+      have shorter := List.length_erase_of_mem there
+      have some := List.length_pos_of_mem there
+      have rest := ih (said.erase other)
+      simp only [dropRepeats, found, List.length_cons]
       omega
+
+/-- Nothing is invented: every row left was in the file's own check. -/
+theorem repeats_invent_nothing (own said : List Shown) :
+    ∀ row ∈ dropRepeats own said, row ∈ own := by
+  induction own generalizing said with
+  | nil => simp [dropRepeats]
+  | cons head tail ih =>
+    intro row h
+    cases found : account head said with
+    | none =>
+      simp only [dropRepeats, found, List.mem_cons] at h
+      rcases h with rfl | h
+      · simp
+      · exact List.mem_cons_of_mem _ (ih said row h)
+    | some other =>
+      simp only [dropRepeats, found] at h
+      exact List.mem_cons_of_mem _ (ih _ row h)
 
 /-- Only a current proof with an intact link can give the source a green badge. -/
 def sourceCheck (v : Verdict) (f : Freshness) (linked drifted matchesRevision : Bool) : Bool :=

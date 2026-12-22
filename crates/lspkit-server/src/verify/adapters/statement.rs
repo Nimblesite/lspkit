@@ -30,7 +30,9 @@ pub fn comment_above(source: &str, line: i64) -> Option<String> {
             .collect()
     };
     lines.reverse();
-    let words: Vec<&str> = lines.into_iter().flat_map(str::split_whitespace).collect();
+    // Rows are plain text, where a code mark is only noise.
+    let text = lines.join(" ").replace('`', "");
+    let words: Vec<&str> = text.split_whitespace().collect();
     (!words.is_empty()).then(|| words.join(" "))
 }
 

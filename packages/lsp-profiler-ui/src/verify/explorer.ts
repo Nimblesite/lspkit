@@ -50,7 +50,7 @@ function statementItem(node: Extract<ProofTreeNode, { kind: "obligation" }>): vs
   const badge = obligationBadge(row);
   const item = new vscode.TreeItem(nodeLabel(node), vscode.TreeItemCollapsibleState.None);
   item.iconPath = new vscode.ThemeIcon(ICONS[badge.glyph], new vscode.ThemeColor(badge.colorId));
-  item.description = node.system;
+  item.description = node.origin;
   const reason = row.freshness.kind === "Current" ? (row.reason ?? row.bridge?.drift_reason ?? row.doc) : undefined;
   item.tooltip = [formatObligationLabel(row), reason].filter(Boolean).join("\n");
   item.contextValue = "verifyObligation";

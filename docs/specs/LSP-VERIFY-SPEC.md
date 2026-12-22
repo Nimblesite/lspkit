@@ -48,6 +48,12 @@ The UI exists to let people easily add formal guarantees and proofs to their cod
 - The tree starts from the user's code; the system that checked a result is a label on it.
 - Every name, install step, starter proof, action and badge comes from `VerifierInfo`, `VerifierCapabilities` and wire data, so adding a system changes no UI code.
 
+### [LSP-VERIFY-GENERIC-WORDS] Rows speak plainly
+
+- A row reads as what its author wrote directly above the declaration (`detail`), and as the declaration's name when nothing is written there.
+- A definition that merely checks is not a guarantee and is never listed or counted as proved, whatever the system calls it (`def`, `run`, `spec`). One that fails, has a hole or rests on an axiom is listed. The file's verdict covers every declaration.
+- A proof with no code link names its project beside its system, so equal statements in two projects stay apart.
+
 ### [LSP-VERIFY-PATHS] Paths and file URIs
 
 Every path normalization, comparison, extension check, and `file://` URI conversion in `crates/lspkit-server/src/verify` goes through `lspkit::path`. `packages/lsp-profiler-ui/src/paths.ts` owns all UI path comparison and keying without importing `vscode`, so its unit tests run under plain Mocha.
@@ -201,7 +207,7 @@ Pinned and verified against **Muro `v0.28.23`** ([GitHub release](https://github
 
 `@nimblesite/lsp-profiler-ui` (`verify` export) consumes `wire-generated.ts` directly (zero duplicate model interfaces) and stores all reactive state in one `VerifyStore` built on `@preact/signals-core` signals:
 
-- **Proof Explorer (`TreeDataProvider`):** Starts from the user's code: Project → Method → Guarantee, with the verifier as a label on each guarantee ([LSP-VERIFY-GENERIC]); proofs with no code link sit apart under "Not linked to code"; shows verdict + freshness icons (`✓` only for `Proved` + `Current`, `✗` for `Failed`, `⏱` for `Unknown(OutOfFuel|Timeout)`, `?` for other `Unknown`, `⟳` for `Running`, dimmed stale badge for `Stale`).
+- **Proof Explorer (`TreeDataProvider`):** Starts from the user's code: Project → Method → Guarantee, with the verifier as a label on each guarantee ([LSP-VERIFY-GENERIC]); proofs with no code link sit apart under "Not linked to code", each with its project; shows verdict + freshness icons (`✓` only for `Proved` + `Current`, `✗` for `Failed`, `⏱` for `Unknown(OutOfFuel|Timeout)`, `?` for other `Unknown`, `⟳` for `Running`, dimmed stale badge for `Stale`).
 - **Reactive `FileDecorationProvider`:** Paints file badges from `VerifyStore` signals.
 - **Editor Gutter Decorations & Status Bar:** Per-declaration gutter icons and workspace status summary (hidden when zero verifiers are active).
 - **Detail & Setup Views:** Lightweight capability-gated inspection of one obligation (showing verdict, freshness, reason, related locations, counterexample witness when supplied by the backend, and generated artifacts) without rebuilding prover-specific IDEs.

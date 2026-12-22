@@ -31,7 +31,7 @@ fn muro_doc(status: &str, diagnostics: &Value, definitions: &Value) -> String {
 
 /// Parse `doc` for `/ws/p.muro`.
 fn parse(doc: &str) -> Result<VerificationFileReport, VerifyError> {
-    parse_muro_check_json(doc, "/ws/p.muro", 3)
+    parse_muro_check_json(doc, "", "/ws/p.muro", 3)
 }
 
 const MISSING: Verdict = Verdict::Unknown {
@@ -41,14 +41,14 @@ const MISSING: Verdict = Verdict::Unknown {
 #[test]
 fn sparse_muro_definitions_get_fallback_names_ranges_kinds_and_parties() {
     let definitions = json!([
-        { "kind": "run", "status": "proved" },
+        { "kind": "run", "status": "unknown", "reason": "not checked" },
         { "name": "lemma-x", "kind": "lemma", "status": "proved",
           "range": { "start": { "line": 4, "column": 3 } } },
         { "name": "talk", "kind": "session", "status": "proved",
           "parties": [{ "name": "client" }, { "name": "server", "side": "right" }] }
     ]);
     let report = parse(&muro_doc("ok", &json!([]), &definitions)).expect("fixture parses");
-    assert_eq!(report.verdict, Verdict::Proved);
+    assert_eq!(report.verdict, MISSING);
     assert_eq!(report.obligations.len(), 3);
     let run = report.obligations.first().expect("run");
     let lemma = report.obligations.get(1).expect("lemma");
@@ -116,7 +116,7 @@ fn a_file_without_definitions_takes_its_verdict_from_status_and_diagnostics() {
 #[test]
 fn malformed_muro_json_is_an_error_naming_the_schema() {
     for raw in ["", "{", "[]", r#"{"schema":"muro.check/v1","files":7}"#] {
-        let error = parse_muro_check_json(raw, "/ws/p.muro", 1).expect_err("malformed JSON");
+        let error = parse_muro_check_json(raw, "", "/ws/p.muro", 1).expect_err("malformed JSON");
         assert!(matches!(error, VerifyError::Other(_)));
         assert!(error.to_string().contains("muro.check/v1"), "{error}");
     }
@@ -362,7 +362,8 @@ async fn lean_reports_missing_files_lemmas_defs_and_declaration_free_files() {
         [
             ("a".to_owned(), ObligationKind::Theorem),
             ("b".to_owned(), ObligationKind::Run)
-        ]
+        ],
+        "an unaudited definition is unknown, so it is listed"
     );
 
     let empty = service

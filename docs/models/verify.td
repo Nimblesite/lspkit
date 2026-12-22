@@ -324,7 +324,7 @@ type VerificationObligation {
   file_path: String
   # Source span of this obligation.
   range: SourceRange
-  # Optional signature or equation detail.
+  # What it promises, in its author's words; the name stands in without one.
   detail: Option<String>
   # Optional raw checker explanation string.
   reason: Option<String>

@@ -8,6 +8,7 @@ use async_trait::async_trait;
 use serde::Deserialize;
 
 use crate::verify::adapters::emit_destination::emit_destination;
+use crate::verify::adapters::statement::comment_above;
 use crate::verify::adapters::{ToolVerifierSpec, current_file_report, probe_tool_verifier_info};
 use crate::verify::backend::{VerifierBackend, VerifyContext};
 use crate::verify::error::VerifyError;
@@ -120,8 +121,15 @@ impl VerifierBackend for MuroBackend {
             timeout,
         )
         .await?;
+        // Muro does not report comments; without its text a promise is known by its name.
+        let source = params
+            .content
+            .clone()
+            .or_else(|| std::fs::read_to_string(&target_path).ok())
+            .unwrap_or_default();
         parse_muro_check_json(
             &output.stdout,
+            &source,
             &paths::normalize_string(&target_path),
             output.duration_ms,
         )
@@ -363,12 +371,13 @@ fn map_muro_kind(kind: &str) -> ObligationKind {
     }
 }
 
-/// Parse a `muro.check/v1` JSON document into a [`VerificationFileReport`].
+/// Parse a `muro.check/v1` JSON document about `source` into a [`VerificationFileReport`].
 ///
 /// # Errors
 /// Returns [`VerifyError::Other`] if the payload is not valid `muro.check/v1` JSON.
 pub fn parse_muro_check_json(
     raw_json: &str,
+    source: &str,
     file_path: &str,
     duration_ms: i64,
 ) -> Result<VerificationFileReport, VerifyError> {
@@ -389,7 +398,7 @@ pub fn parse_muro_check_json(
         diagnostics.push(build_file_diagnostic(diag, file_path));
     }
     for (idx, def) in file.definitions.into_iter().enumerate() {
-        let (obl, def_diags) = convert_muro_definition(idx, def, file_path);
+        let (obl, def_diags) = convert_muro_definition(idx, def, source, file_path);
         diagnostics.extend(def_diags);
         obligations.push(obl);
     }
@@ -445,12 +454,14 @@ fn build_file_diagnostic(diag: &MuroDiagnosticEntry, default_path: &str) -> Veri
 fn convert_muro_definition(
     idx: usize,
     def: MuroDefinitionEntry,
+    source: &str,
     file_path: &str,
 ) -> (VerificationObligation, Vec<VerifyDiagnostic>) {
     let name = def
         .name
         .unwrap_or_else(|| format!("{}_{}", def.kind, idx.saturating_add(1)));
     let range = convert_muro_range(def.range.as_ref());
+    let start_line = range.start_line;
     let parties = convert_parties(def.parties.as_deref(), file_path);
     let (verdict, has_hole, axioms) =
         classify_muro_def(&def.status, &def.kind, def.reason.as_deref(), &def.messages);
@@ -484,7 +495,7 @@ fn convert_muro_definition(
         freshness: Freshness::Current,
         file_path: file_path.to_owned(),
         range,
-        detail: Some(def.kind),
+        detail: comment_above(source, start_line),
         reason: def.reason,
         doc: def.doc,
         axioms,

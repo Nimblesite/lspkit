@@ -285,7 +285,8 @@ impl VerifyStore {
     /// Build the aggregated workspace summary from all stored file reports.
     #[must_use]
     pub fn workspace_report(&self) -> VerificationWorkspaceReport {
-        let files: Vec<VerificationFileReport> = self.reports.values().cloned().collect();
+        let mut files: Vec<VerificationFileReport> = self.reports.values().cloned().collect();
+        drop_repeats(&mut files);
         let file_verdicts: Vec<Verdict> = files.iter().map(|f| f.verdict.clone()).collect();
         let file_freshness: Vec<Freshness> = files.iter().map(|f| f.freshness.clone()).collect();
         let (proved, failed, unknown, stale) = count_obligations(&files);
@@ -302,6 +303,42 @@ impl VerifyStore {
             files,
             coverage,
         }
+    }
+}
+
+/// Where a row stands: its file and line.
+type Place = (String, i64);
+
+/// Show a promise once when a project's check and its file's own check agree on it: the
+/// project's row stays, which may link it to code. Each one drops a single repeat and rows
+/// that disagree all stay, so nothing is ever lost (`repeats_lose_nothing` in `proofs/VerificationState.lean`).
+/// Implements [LSP-VERIFY-GENERIC-ONCE].
+fn drop_repeats(files: &mut [VerificationFileReport]) {
+    let mut stated: BTreeMap<Place, Vec<(Verdict, Freshness)>> = BTreeMap::new();
+    for file in files.iter() {
+        for row in &file.obligations {
+            if row.file_path != file.file_path {
+                stated
+                    .entry((row.file_path.clone(), row.range.start_line))
+                    .or_default()
+                    .push((row.verdict.clone(), row.freshness.clone()));
+            }
+        }
+    }
+    if stated.is_empty() {
+        return;
+    }
+    for file in files {
+        let own = file.file_path.clone();
+        file.obligations.retain(|row| {
+            let place = (row.file_path.clone(), row.range.start_line);
+            let Some(said) = stated.get_mut(&place).filter(|_| row.file_path == own) else {
+                return true;
+            };
+            let result = (row.verdict.clone(), row.freshness.clone());
+            let repeat = said.iter().position(|other| *other == result);
+            repeat.map(|index| said.swap_remove(index)).is_none()
+        });
     }
 }
 

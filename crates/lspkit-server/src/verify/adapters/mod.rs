@@ -85,7 +85,7 @@ pub async fn probe_tool_verifier_info(
 
 /// Assemble a `Freshness::Current` file report from classified obligations and diagnostics.
 /// Definitions that merely check are left out ([LSP-VERIFY-GENERIC-WORDS]); `verdict`
-/// already covers them.
+/// already covers them. A failed file always lists a failure ([LSP-VERIFY-GENERIC-FAILED]).
 #[must_use]
 pub fn current_file_report(
     file_path: &str,
@@ -95,6 +95,13 @@ pub fn current_file_report(
     obligations: Vec<VerificationObligation>,
     diagnostics: Vec<VerifyDiagnostic>,
 ) -> VerificationFileReport {
+    let mut obligations: Vec<_> = obligations
+        .into_iter()
+        .filter(statement::is_guarantee)
+        .collect();
+    if verdict == Verdict::Failed {
+        statement::show_failure(&mut obligations, file_path, verifier_id, &diagnostics);
+    }
     VerificationFileReport {
         file_path: file_path.to_owned(),
         verifier_id: verifier_id.to_owned(),
@@ -102,10 +109,7 @@ pub fn current_file_report(
         verdict,
         freshness: Freshness::Current,
         duration_ms,
-        obligations: obligations
-            .into_iter()
-            .filter(statement::is_guarantee)
-            .collect(),
+        obligations,
         diagnostics,
         artifacts: Vec::new(),
         witnesses: Vec::new(),

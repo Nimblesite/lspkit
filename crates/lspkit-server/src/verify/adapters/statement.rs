@@ -1,6 +1,11 @@
 //! What a declaration promises, in the words of its author ([LSP-VERIFY-GENERIC-WORDS]).
 
-use crate::verify::wire::{ObligationKind, Verdict, VerificationObligation};
+use std::path::Path;
+
+use crate::verify::wire::{
+    DiagnosticSeverityKind, Freshness, ObligationKind, SourceRange, Verdict,
+    VerificationObligation, VerifyDiagnostic,
+};
 
 /// The comment written directly above the zero-based `line` of `source`, as one line of
 /// text: a run of `--` lines or one `/- … -/` block. A blank line in between, or no
@@ -54,4 +59,67 @@ fn block<'a>(last_first: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
 pub(super) fn is_guarantee(row: &VerificationObligation) -> bool {
     let definition = matches!(row.kind, ObligationKind::Run | ObligationKind::Spec);
     !(definition && row.verdict == Verdict::Proved)
+}
+
+/// Make a failed file show a failure and why: a failed row without a reason takes the
+/// first error's, and a file with no failed row gains one ([LSP-VERIFY-GENERIC-FAILED]).
+pub(super) fn show_failure(
+    rows: &mut Vec<VerificationObligation>,
+    file_path: &str,
+    verifier_id: &str,
+    diagnostics: &[VerifyDiagnostic],
+) {
+    let error = diagnostics
+        .iter()
+        .find(|found| found.severity == DiagnosticSeverityKind::Error);
+    let mut shown = false;
+    for row in rows.iter_mut().filter(|row| row.verdict == Verdict::Failed) {
+        shown = true;
+        if row.reason.is_none() {
+            row.reason = error.map(|error| error.message.clone());
+        }
+    }
+    if !shown {
+        rows.push(failed_file(file_path, verifier_id, error));
+    }
+}
+
+/// The row of a file that failed without saying which promise did: one whose text cannot
+/// be read has no declarations left to show. It stands where `error` is.
+fn failed_file(
+    file_path: &str,
+    verifier_id: &str,
+    error: Option<&VerifyDiagnostic>,
+) -> VerificationObligation {
+    let name = Path::new(file_path).file_name();
+    VerificationObligation {
+        id: format!("{verifier_id}:{file_path}"),
+        name: name.map_or_else(
+            || file_path.to_owned(),
+            |name| name.to_string_lossy().into_owned(),
+        ),
+        verifier_id: verifier_id.to_owned(),
+        kind: ObligationKind::Theorem,
+        verdict: Verdict::Failed,
+        freshness: Freshness::Current,
+        file_path: file_path.to_owned(),
+        range: error.map_or(
+            SourceRange {
+                start_line: 0,
+                start_col: 0,
+                end_line: 0,
+                end_col: 0,
+            },
+            |error| error.range.clone(),
+        ),
+        detail: None,
+        reason: error.map(|error| error.message.clone()),
+        doc: None,
+        axioms: Vec::new(),
+        duration_ms: None,
+        fuel_used: None,
+        has_hole: false,
+        parties: Vec::new(),
+        bridge: None,
+    }
 }

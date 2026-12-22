@@ -27,6 +27,51 @@ pub fn resolve_lean_invocation(
     }
 }
 
+/// How to check one Lean file.
+#[derive(Debug, PartialEq, Eq)]
+pub struct LeanCommand {
+    /// `lean`, or `lake` for a file in a Lake project.
+    pub program: PathBuf,
+    /// Its arguments.
+    pub args: Vec<String>,
+    /// The folder it runs in.
+    pub cwd: Option<PathBuf>,
+}
+
+/// The command that checks `text_file`, which holds the text of `target`, with `lean`. A
+/// file in a Lake project may import the project's modules, which only the `lake` beside
+/// `lean` finds and builds.
+#[must_use]
+pub fn lean_command(lean: PathBuf, target: &Path, text_file: &str) -> LeanCommand {
+    let json = "--json".to_owned();
+    let folder = target.parent().map(Path::to_path_buf);
+    let project = folder.as_deref().and_then(lake_project);
+    let lake = lean.with_file_name(if cfg!(windows) { "lake.exe" } else { "lake" });
+    match project.filter(|_| lake.is_file()) {
+        Some(project) => LeanCommand {
+            program: lake,
+            args: ["--quiet", "lean", text_file, "--", &json]
+                .map(str::to_owned)
+                .into(),
+            cwd: Some(project),
+        },
+        None => LeanCommand {
+            program: lean,
+            args: vec![json, text_file.to_owned()],
+            cwd: folder,
+        },
+    }
+}
+
+/// The nearest folder at or above `folder` that a `lakefile` makes a Lake project.
+fn lake_project(folder: &Path) -> Option<PathBuf> {
+    ["lakefile.toml", "lakefile.lean"]
+        .iter()
+        .filter_map(|name| lspkit::path::find_ancestor(folder, name))
+        .filter_map(|marker| marker.parent().map(Path::to_path_buf))
+        .max_by_key(|project| project.components().count())
+}
+
 /// Read a `lean-toolchain` file in `start` or any ancestor directory.
 fn read_toolchain_ancestor(start: &Path) -> Option<String> {
     let dir = if start.is_dir() {

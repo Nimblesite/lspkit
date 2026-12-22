@@ -108,7 +108,9 @@ fn a_file_without_definitions_takes_its_verdict_from_status_and_diagnostics() {
             report.verdict, expected,
             "status {status}, diagnostics {diagnostics}"
         );
-        assert_eq!(report.obligations.len(), 0);
+        let rows: Vec<_> = report.obligations.iter().map(|row| &row.verdict).collect();
+        let failure = (expected == Verdict::Failed).then_some(&Verdict::Failed);
+        assert_eq!(rows, Vec::from_iter(failure), "only a failure is listed");
         assert_eq!(report.file_path, "/ws/p.muro");
     }
 }

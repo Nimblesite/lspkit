@@ -78,6 +78,8 @@ make test    # fail-fast tests + coverage + threshold
 make lint    # cargo clippy -- -D warnings
 ```
 
+[Work on lspkit from your phone](https://github.com/Nimblesite/lspkit/blob/main/CLOUD-SETUP.md) with Claude Code, Antigravity or Codex.
+
 ## Spec
 
 Behavior contract: [docs/specs/lspkit-spec.md](https://github.com/Nimblesite/lspkit/blob/main/docs/specs/lspkit-spec.md). Execution plans: [docs/plans/](https://github.com/Nimblesite/lspkit/blob/main/docs/plans/).

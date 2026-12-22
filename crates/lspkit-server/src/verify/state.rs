@@ -309,9 +309,10 @@ impl VerifyStore {
 /// Where a row stands: its file and line.
 type Place = (String, i64);
 
-/// Show a promise once when a project's check and its file's own check agree on it: the
-/// project's row stays, which may link it to code. Each one drops a single repeat and rows
-/// that disagree all stay, so nothing is ever lost (`repeats_lose_nothing` in `proofs/VerificationState.lean`).
+/// Show a promise once when both a project's check and its file's own check state it: the
+/// project's row stays, which may link it to code. It accounts for one row of the file
+/// that is the same or merely proved, since the project's says no more than that. Any
+/// other row is news and stays (`repeats_lose_nothing` in `proofs/VerificationState.lean`).
 /// Implements [LSP-VERIFY-GENERIC-ONCE].
 fn drop_repeats(files: &mut [VerificationFileReport]) {
     let mut stated: BTreeMap<Place, Vec<(Verdict, Freshness)>> = BTreeMap::new();
@@ -336,7 +337,8 @@ fn drop_repeats(files: &mut [VerificationFileReport]) {
                 return true;
             };
             let result = (row.verdict.clone(), row.freshness.clone());
-            let repeat = said.iter().position(|other| *other == result);
+            let proved = is_effective_proved(&row.verdict, &row.freshness);
+            let repeat = said.iter().position(|other| proved || *other == result);
             repeat.map(|index| said.swap_remove(index)).is_none()
         });
     }

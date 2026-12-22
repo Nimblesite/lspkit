@@ -38,6 +38,8 @@ fn a_comment_is_a_promise_only_directly_above_its_declaration() {
         ),
         ("/-- Never\nnegative.\n-/\r\nX", 3, Some("Never negative.")),
         ("  -- Größe ≥ 0\n  X", 1, Some("Größe ≥ 0")),
+        ("-- `X` is\n-- `Y`.\nX", 2, Some("X is Y.")),
+        ("-- ``\nX", 1, None),
         ("-- Other.\n\nX", 2, None),
         ("-- Other.\nY\nX", 2, None),
         ("/-! The module. -/\nX", 1, None),
@@ -61,7 +63,7 @@ fn lean_theorems_read_as_their_comments_and_definitions_are_no_guarantees() {
                   @[simp] private theorem bare : True := trivial\n";
     let proved = build_lean_report("/w/a.lean", source, &audits(source, 3), "", true, 1);
     assert_eq!(proved.verdict, Verdict::Proved);
-    assert_eq!(labels(&proved), ["`keep` changes nothing.", "bare"]);
+    assert_eq!(labels(&proved), ["keep changes nothing.", "bare"]);
     let kinds: Vec<_> = proved.obligations.iter().map(|row| &row.kind).collect();
     assert_eq!(kinds, [&ObligationKind::Theorem; 2]);
 
@@ -102,11 +104,11 @@ fn muro_evidence_reads_as_its_comment_and_definitions_are_no_guarantees() {
     };
     let proved = check("proved");
     assert_eq!(proved.verdict, Verdict::Proved);
-    assert_eq!(labels(&proved), ["`keep` changes nothing.", "bare"]);
+    assert_eq!(labels(&proved), ["keep changes nothing.", "bare"]);
     let failed = check("failed");
     assert_eq!(failed.verdict, Verdict::Failed);
     assert_eq!(
         labels(&failed),
-        ["Returns it.", "`keep` changes nothing.", "bare"]
+        ["Returns it.", "keep changes nothing.", "bare"]
     );
 }

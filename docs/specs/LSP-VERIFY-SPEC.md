@@ -50,7 +50,7 @@ The UI exists to let people easily add formal guarantees and proofs to their cod
 
 ### [LSP-VERIFY-GENERIC-WORDS] Rows speak plainly
 
-- A row reads as what its author wrote directly above the declaration (`detail`), and as the declaration's name when nothing is written there.
+- A row reads as what its author wrote directly above the declaration (`detail`, without backticks: rows are plain text), and as the declaration's name when nothing is written there.
 - A definition that merely checks is not a guarantee and is never listed or counted as proved, whatever the system calls it (`def`, `run`, `spec`). One that fails, has a hole or rests on an axiom is listed. The file's verdict covers every declaration.
 - A proof with no code link names its project beside its system, so equal statements in two projects stay apart.
 
@@ -60,7 +60,7 @@ A failed file always lists a failed row. When the verifier names no declaration,
 
 ### [LSP-VERIFY-GENERIC-ONCE] A promise is counted once
 
-When a project's check and the check of one of its proof files agree on a row (same file, line, verdict and freshness), the workspace report keeps the project's row, which may link to code. Rows that disagree are all kept.
+When a project's check and the check of one of its proof files both state a promise (same file and line), the workspace report keeps the project's row, which may link to code. The file's own row goes when it says the same, or merely that the promise is proved, so changed or broken code is never shown beside a green repeat of its proof. A row of the file that failed, is unknown or is out of date is kept unless the project's says the same.
 
 ### [LSP-VERIFY-PATHS] Paths and file URIs
 

@@ -10,6 +10,7 @@ use crate::verify::adapters::elan::resolve_lean_invocation;
 use crate::verify::adapters::lean_audit::{
     AxiomAudit, audited_source, namespaces_by_line, qualified_name, split_audit,
 };
+use crate::verify::adapters::statement::comment_above;
 use crate::verify::adapters::{ToolVerifierSpec, current_file_report, probe_tool_verifier_info};
 use crate::verify::backend::{VerifierBackend, VerifyContext};
 use crate::verify::error::VerifyError;
@@ -43,7 +44,7 @@ const LEAN_SPEC: ToolVerifierSpec = ToolVerifierSpec {
     display_name: "Lean 4",
     summary: "Proves theorems about a model of your code and reports unfinished steps and assumptions.",
     extensions: &[".lean"],
-    manifest_files: &["lakefile.toml", "lakefile.lean"],
+    manifest_files: &[],
     binary: "lean",
     install_hint: LEAN_INSTALL_HINT,
     homepage: "https://lean-lang.org",
@@ -161,6 +162,8 @@ struct LeanDecl {
     end_line: i64,
     /// True for `axiom` declarations.
     is_axiom: bool,
+    /// The comment above it, if any.
+    promise: Option<String>,
 }
 
 /// Parse `lean --json` output and source declarations into a classified report.
@@ -289,11 +292,12 @@ fn scan_lean_declarations(source: &str) -> Vec<LeanDecl> {
     let starts: Vec<i64> = decls.iter().skip(1).map(|d| d.start_line).collect();
     for (decl, next_start) in decls.iter_mut().zip(starts.into_iter().chain([total])) {
         decl.end_line = next_start.saturating_sub(1).max(decl.start_line);
+        decl.promise = comment_above(source, decl.start_line);
     }
     decls
 }
 
-/// The declaration a line opens, if any; its end line is filled in by the caller.
+/// The declaration a line opens, if any; its end line and promise are filled in by the caller.
 fn decl_header(idx: usize, line: &str, namespace: &str) -> Option<LeanDecl> {
     let (kind, is_axiom, rest) = match_decl_keyword(strip_visibility_prefix(line.trim_start()))?;
     let written = rest
@@ -309,17 +313,23 @@ fn decl_header(idx: usize, line: &str, namespace: &str) -> Option<LeanDecl> {
         start_line,
         end_line: start_line,
         is_axiom,
+        promise: None,
     })
 }
 
-/// Strip optional `private ` / `protected ` / `noncomputable ` modifiers.
+/// Strip any leading `@[…]` attributes and `private ` / `protected ` / `noncomputable `
+/// modifiers, so `@[simp] theorem` is a theorem like any other.
 fn strip_visibility_prefix(line: &str) -> &str {
-    for prefix in ["private ", "protected ", "noncomputable "] {
-        if let Some(rest) = line.strip_prefix(prefix) {
-            return rest.trim_start();
-        }
+    let attribute = line
+        .strip_prefix("@[")
+        .and_then(|rest| rest.split_once("] "));
+    let modifier = ["private ", "protected ", "noncomputable "]
+        .iter()
+        .find_map(|prefix| line.strip_prefix(prefix));
+    match attribute.map(|(_, rest)| rest).or(modifier) {
+        Some(rest) => strip_visibility_prefix(rest.trim_start()),
+        None => line,
     }
-    line
 }
 
 /// Match a Lean top-level declaration keyword.
@@ -399,7 +409,7 @@ fn classify_lean_declarations(
                 end_line: decl.end_line,
                 end_col: 0,
             },
-            detail: None,
+            detail: decl.promise.clone(),
             reason,
             doc: None,
             axioms,

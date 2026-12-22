@@ -18,6 +18,8 @@ pub mod lean;
 pub mod lean_audit;
 /// Muro `v0.28.23` adapter (`muro check --json`, F#/C# xUnit & Lean emission) ([LSP-VERIFY-ADAPTER-MURO]).
 pub mod muro;
+/// A declaration's promise in its author's words ([LSP-VERIFY-GENERIC-WORDS]).
+pub mod statement;
 
 pub use lean::LeanBackend;
 pub use muro::MuroBackend;
@@ -33,7 +35,7 @@ pub struct ToolVerifierSpec {
     pub summary: &'static str,
     /// Handled source file extensions (with leading dot).
     pub extensions: &'static [&'static str],
-    /// Workspace manifest files that activate this verifier.
+    /// Project files this verifier checks by name; never its settings or build files.
     pub manifest_files: &'static [&'static str],
     /// Default binary name searched on `PATH`.
     pub binary: &'static str,
@@ -82,6 +84,8 @@ pub async fn probe_tool_verifier_info(
 }
 
 /// Assemble a `Freshness::Current` file report from classified obligations and diagnostics.
+/// Definitions that merely check are left out ([LSP-VERIFY-GENERIC-WORDS]); `verdict`
+/// already covers them.
 #[must_use]
 pub fn current_file_report(
     file_path: &str,
@@ -98,7 +102,10 @@ pub fn current_file_report(
         verdict,
         freshness: Freshness::Current,
         duration_ms,
-        obligations,
+        obligations: obligations
+            .into_iter()
+            .filter(statement::is_guarantee)
+            .collect(),
         diagnostics,
         artifacts: Vec::new(),
         witnesses: Vec::new(),

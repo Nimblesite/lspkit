@@ -68,14 +68,20 @@ pub fn unknown_badge(reason: &UnknownReason) -> String {
     }
 }
 
-/// Build per-obligation `CodeLenses` for a verified file.
+/// Build one `CodeLens` per obligation declared in the file `shown`, spelt as the report
+/// spells it. A project's report is about files other than the one it is checked by, which
+/// a click checks again.
 #[must_use]
-pub fn file_code_lenses(prefix: &str, report: &VerificationFileReport) -> Vec<VerifyCodeLens> {
+pub fn file_code_lenses(
+    prefix: &str,
+    report: &VerificationFileReport,
+    shown: &str,
+) -> Vec<VerifyCodeLens> {
     let verify_cmd = commands::command_for(prefix, methods::VERIFY_FILE);
     report
         .obligations
         .iter()
-        .filter(|obl| obl.file_path == report.file_path)
+        .filter(|obl| obl.file_path == shown)
         .map(|obl| VerifyCodeLens {
             range: obl.range.clone(),
             title: obligation_badge(obl),

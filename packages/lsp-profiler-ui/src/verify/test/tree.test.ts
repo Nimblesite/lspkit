@@ -128,7 +128,7 @@ suite("code-first explorer [LSP-VERIFY-GENERIC]", () => {
     const method = (): ProofTreeNode => children(store.tree.value[0])[0];
     assert.equal(nodeLabel(method()), "Limits.clamp");
     const systems = (): (string | undefined)[] =>
-      children(method()).map((node) => (node.kind === "obligation" ? node.system : undefined));
+      children(method()).map((node) => (node.kind === "obligation" ? node.origin : undefined));
     assert.deepEqual(systems(), [undefined, undefined]);
     verifiers.value = [info(first.verifier_id, "X"), info(second.verifier_id, "Y")];
     assert.deepEqual(systems(), ["X", "Y"]);
@@ -139,6 +139,27 @@ suite("code-first explorer [LSP-VERIFY-GENERIC]", () => {
     assert.equal(badgeForFilePath(store.workspaceReport.value, "/unlinked"), undefined);
     store.reset();
     assert.deepEqual(store.tree.value, []);
+  });
+
+  test("a standalone proof names its system and project, whichever of them is known", () => {
+    const verifiers = signal<VerifierInfo[]>([]);
+    const at = (file_path: string): VerificationObligation => ({ ...model, file_path });
+    const files = ["/shop/a.x", "/stock/a.x", "/nowhere/a.x"];
+    const projects = new Map([
+      ["/shop/a.x", "Shop"],
+      ["/stock/a.x", "Stock"],
+    ]);
+    const store = createVerifyStore({ projectOf: (path) => projects.get(path), verifiers });
+    store.applyReport(report(...files.map((path) => at(path))));
+    const origins = (): (string | undefined)[] =>
+      children(store.tree.value[0]).map((node) => (node.kind === "obligation" ? node.origin : undefined));
+    assert.deepEqual(origins(), ["Shop", "Stock", ""]);
+    verifiers.value = [info(model.verifier_id, "Z")];
+    assert.deepEqual(origins(), ["Z · Shop", "Z · Stock", "Z"], "equal statements stay apart");
+    assert.deepEqual(
+      children(store.tree.value[0]).map((node) => nodeLabel(node)),
+      ["Within range", "Within range", "Within range"],
+    );
   });
 
   test("project partition preserves every occurrence, including repeated statements", () => {

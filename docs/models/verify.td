@@ -156,7 +156,7 @@ type VerifierInfo {
   summary: String
   # File extensions handled by this backend (e.g. `.muro`, `.lean`).
   extensions: List<String>
-  # Workspace manifest files that activate this backend (e.g. `leantesting.json`).
+  # Names of project files this verifier checks; never its settings or build files.
   manifest_files: List<String>
   # Capability flags driving editor chrome.
   capabilities: VerifierCapabilities
@@ -324,7 +324,7 @@ type VerificationObligation {
   file_path: String
   # Source span of this obligation.
   range: SourceRange
-  # Optional signature or equation detail.
+  # What it promises, in its author's words; the name stands in without one.
   detail: Option<String>
   # Optional raw checker explanation string.
   reason: Option<String>

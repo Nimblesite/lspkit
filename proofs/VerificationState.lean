@@ -365,6 +365,17 @@ theorem explorer_partition (rows : List α) (linked : α → Bool) :
   | cons head tail ih =>
     cases h : linked head <;> simp [List.filter, h] <;> omega
 
+/-- Whether a report lists a declaration. Mirrors `is_guarantee` in `adapters/statement.rs`
+    ([LSP-VERIFY-GENERIC-WORDS]). -/
+def listed (definition : Bool) (v : Verdict) : Bool := !(definition && v == .proved)
+
+theorem every_promise_is_listed (v : Verdict) : listed false v = true := by
+  simp [listed]
+
+theorem only_proved_definitions_are_unlisted (definition : Bool) (v : Verdict) :
+    listed definition v = false ↔ definition = true ∧ v = .proved := by
+  cases definition <;> simp [listed]
+
 /-- Only a current proof with an intact link can give the source a green badge. -/
 def sourceCheck (v : Verdict) (f : Freshness) (linked drifted matchesRevision : Bool) : Bool :=
   isEffectiveProved v f && linked && !drifted && matchesRevision

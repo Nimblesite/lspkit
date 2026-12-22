@@ -102,7 +102,7 @@ fn muro_check_json_parses_all_outcomes_and_parties() {
             ]
         }]
     });
-    let report = parse_muro_check_json(&doc.to_string(), "/ws/protocol.muro", 42)
+    let report = parse_muro_check_json(&doc.to_string(), "", "/ws/protocol.muro", 42)
         .expect("valid muro.check/v1 fixture must parse");
     assert_eq!(report.verdict, Verdict::Failed);
     assert_eq!(report.obligations.len(), 6);
@@ -135,14 +135,24 @@ fn muro_check_json_parses_all_outcomes_and_parties() {
         }
     );
     assert_eq!(report.obligations.get(5).expect("meet").parties.len(), 2);
-    assert_eq!(file_code_lenses("sharplsp", &report).len(), 6);
+    assert_eq!(
+        file_code_lenses("sharplsp", &report, "/ws/protocol.muro").len(),
+        6
+    );
     assert_eq!(file_code_actions("sharplsp", &report, true).len(), 2);
     assert_eq!(file_code_actions("sharplsp", &report, false).len(), 1);
 
     // Reject unknown schema and handle empty files list cleanly
-    assert!(parse_muro_check_json(r#"{"schema":"bad/v9","files":[]}"#, "/ws/x.muro", 1).is_err());
-    let empty = parse_muro_check_json(r#"{"schema":"muro.check/v1","files":[]}"#, "/ws/x.muro", 1)
-        .expect("empty files list");
+    assert!(
+        parse_muro_check_json(r#"{"schema":"bad/v9","files":[]}"#, "", "/ws/x.muro", 1).is_err()
+    );
+    let empty = parse_muro_check_json(
+        r#"{"schema":"muro.check/v1","files":[]}"#,
+        "",
+        "/ws/x.muro",
+        1,
+    )
+    .expect("empty files list");
     assert_eq!(
         empty.verdict,
         Verdict::Unknown {

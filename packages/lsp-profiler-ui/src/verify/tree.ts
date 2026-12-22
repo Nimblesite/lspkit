@@ -2,10 +2,13 @@
 import type { VerifyHost } from "./host";
 import type { VerificationObligation, VerificationWorkspaceReport } from "./wire-generated";
 
-/** View nodes retain the host's statements, including repeated occurrences. */
+/**
+ * View nodes retain the host's statements, including repeated occurrences. A statement's
+ * origin is its system, and also its project when no parent row says which that is.
+ */
 export type ProofTreeNode =
   | { readonly kind: "project" | "method" | "unlinked"; readonly label: string; readonly children: ProofTreeNode[] }
-  | { readonly kind: "obligation"; readonly obligation: VerificationObligation; readonly system: string | undefined };
+  | { readonly kind: "obligation"; readonly obligation: VerificationObligation; readonly origin: string | undefined };
 
 type Methods = Map<string, ProofTreeNode[]>;
 
@@ -53,12 +56,13 @@ export function proofTree(
   const projects = new Map<string, Methods>();
   const loose: ProofTreeNode[] = [];
   for (const row of report?.files.flatMap((file) => file.obligations) ?? []) {
-    const rows = row.bridge === undefined ? loose : target(projects, row.bridge, host?.projectOf);
-    rows.push({
-      kind: "obligation",
-      obligation: row,
-      system: names.get(row.verifier_id),
-    });
+    const name = names.get(row.verifier_id);
+    if (row.bridge === undefined) {
+      const origin = [name, host?.projectOf(row.file_path)].filter(Boolean).join(" · ");
+      loose.push({ kind: "obligation", obligation: row, origin });
+    } else {
+      target(projects, row.bridge, host?.projectOf).push({ kind: "obligation", obligation: row, origin: name });
+    }
   }
   return rootNodes(projects, loose);
 }

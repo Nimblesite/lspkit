@@ -135,7 +135,10 @@ fn muro_check_json_parses_all_outcomes_and_parties() {
         }
     );
     assert_eq!(report.obligations.get(5).expect("meet").parties.len(), 2);
-    assert_eq!(file_code_lenses("sharplsp", &report).len(), 6);
+    assert_eq!(
+        file_code_lenses("sharplsp", &report, "/ws/protocol.muro").len(),
+        6
+    );
     assert_eq!(file_code_actions("sharplsp", &report, true).len(), 2);
     assert_eq!(file_code_actions("sharplsp", &report, false).len(), 1);
 

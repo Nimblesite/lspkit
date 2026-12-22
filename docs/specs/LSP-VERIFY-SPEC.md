@@ -157,7 +157,7 @@ Hosts expose every operation via `workspace/executeCommand` under `<prefix>.lspV
 | Discover verification | `executeCommandProvider.commands` lists every `<prefix>.lspVerify.*` command; live verifiers, availability and versions come from `<prefix>.lspVerify.capabilities` (`VerifyCapabilities`). Availability depends on tool paths and Workspace Trust, which load after `initialize`, so `initialize` probes no tool |
 | Every verification command | `workspace/executeCommand` (`<prefix>.lspVerify.*`) |
 | Failures, holes, axioms, protocol party mismatches | `textDocument/publishDiagnostics` (with `relatedInformation` pointing to every party or bridged code location) |
-| Per-declaration status & quick jump | `textDocument/codeLens` (verdict + freshness badge; jump to bridged method or generated test) |
+| Per-declaration status & quick jump | `textDocument/codeLens` (verdict + freshness badge, in the file that declares the guarantee, even when its project's own file is the one checked; jump to bridged method or generated test) |
 | Follow-up actions | `textDocument/codeAction` (re-verify, generate tests, open linked artifact) |
 | Cancellation | `$/cancelRequest` → `-32800` + child termination |
 

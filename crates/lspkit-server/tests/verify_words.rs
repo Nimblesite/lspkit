@@ -118,10 +118,16 @@ fn a_lens_stands_only_in_the_file_that_states_the_guarantee() {
         let rows = rows.to_vec();
         current_file_report(file, "unheard-of", Verdict::Proved, 1, rows, Vec::new())
     };
-    for file in ["/ws/project.json", "/ws/a.proof"] {
-        let lenses = file_code_lenses("host", &report(file));
-        assert_eq!(lenses.len(), 1, "{lenses:?}");
-        assert!(lenses.iter().all(|lens| lens.file_path == file));
+    for checked in ["/ws/project.json", "/ws/a.proof", "/ws/other"] {
+        for shown in ["/ws/project.json", "/ws/a.proof"] {
+            let lenses = file_code_lenses("host", &report(checked), shown);
+            assert_eq!(lenses.len(), 1, "{lenses:?}");
+            let clicked = lenses.iter().all(|lens| lens.file_path == checked);
+            assert!(clicked, "a click checks what was checked: {lenses:?}");
+        }
+        assert_eq!(
+            file_code_lenses("host", &report(checked), "/ws/other"),
+            Vec::new()
+        );
     }
-    assert_eq!(file_code_lenses("host", &report("/ws/other")), Vec::new());
 }

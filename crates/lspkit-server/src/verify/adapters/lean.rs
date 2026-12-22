@@ -22,9 +22,8 @@ use crate::verify::wire::{
     VerifyDiagnostic, VerifyFileParams,
 };
 
-/// Canonical installation hint for Lean 4 via `elan`.
-pub const LEAN_INSTALL_HINT: &str =
-    "curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh";
+/// Where Lean 4 is installed from: the steps differ per platform, so no one command fits.
+pub const LEAN_INSTALL_HINT: &str = "https://lean-lang.org/install/";
 
 /// Built-in Lean 4 batch verifier backend (no home-grown infoview in v1).
 #[derive(Debug, Default)]
@@ -42,7 +41,7 @@ impl LeanBackend {
 const LEAN_SPEC: ToolVerifierSpec = ToolVerifierSpec {
     id: "lean",
     display_name: "Lean 4",
-    summary: "Dependently typed theorem prover (batch kernel check and sorry/axiom soundness audit).",
+    summary: "Proves theorems about a model of your code and reports unfinished steps and assumptions.",
     extensions: &[".lean"],
     manifest_files: &["lakefile.toml", "lakefile.lean"],
     binary: "lean",

@@ -43,15 +43,13 @@ impl CheckTarget {
             .take(64)
             .collect();
         let pid = std::process::id();
-        let scratch =
-            std::env::temp_dir().join(format!("lsp_verify_{stem}_{pid}_{stamp}.{extension}"));
-        write_private(&scratch, text).map_err(|err| {
-            VerifyError::Other(format!(
-                "failed writing scratch {}: {err}",
-                scratch.display()
-            ))
-        })?;
-        Ok(Self::Scratch(scratch))
+        let scratch = |attempt: u32| {
+            let name = format!("lsp_verify_{stem}_{pid}_{stamp}_{attempt}.{extension}");
+            std::env::temp_dir().join(name)
+        };
+        write_first_free((0..SCRATCH_ATTEMPTS).map(scratch), text)
+            .map(Self::Scratch)
+            .map_err(|err| VerifyError::Other(format!("failed writing a scratch file: {err}")))
     }
 
     /// Normalized path string for CLI arguments.
@@ -69,6 +67,26 @@ impl Drop for CheckTarget {
             drop(std::fs::remove_file(path));
         }
     }
+}
+
+/// Names tried for one scratch file. Checks of files with one name can start within one
+/// tick of the clock, so a taken name is no failure.
+const SCRATCH_ATTEMPTS: u32 = 1024;
+
+/// Write `text` to the first of `candidates` nobody holds.
+fn write_first_free(
+    candidates: impl Iterator<Item = PathBuf>,
+    text: &str,
+) -> std::io::Result<PathBuf> {
+    let mut taken = std::io::Error::from(std::io::ErrorKind::AlreadyExists);
+    for path in candidates {
+        match write_private(&path, text) {
+            Ok(()) => return Ok(path),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => taken = error,
+            Err(error) => return Err(error),
+        }
+    }
+    Err(taken)
 }
 
 /// Create `path` exclusively (never through an existing file or planted symlink) and,

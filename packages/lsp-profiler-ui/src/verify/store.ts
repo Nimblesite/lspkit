@@ -3,6 +3,9 @@
 
 import type { ReadonlySignal, Signal } from "@preact/signals-core";
 import { computed, signal } from "@preact/signals-core";
+import type { VerifyHost } from "./host";
+import type { ProofTreeNode } from "./tree";
+import { proofTree } from "./tree";
 import { comparablePath } from "../paths";
 import type {
   Freshness,
@@ -11,18 +14,17 @@ import type {
   VerificationFileReport,
   VerificationObligation,
   VerificationWorkspaceReport,
-  VerifyCapabilities,
 } from "./wire-generated";
 
 /** Human-readable labels for every `UnknownReason` variant. */
 const UNKNOWN_REASON_LABELS: Readonly<Record<UnknownReason["kind"], string>> = {
-  OutOfFuel: "out of fuel",
-  Timeout: "timeout",
-  Hole: "unsolved hole",
-  AxiomDependency: "axiom dependency",
-  MissingEvidence: "missing evidence",
-  Unsupported: "unsupported",
-  ToolError: "tool error",
+  OutOfFuel: "reached the check limit",
+  Timeout: "timed out",
+  Hole: "unfinished proof",
+  AxiomDependency: "rests on an assumption",
+  MissingEvidence: "not proved yet",
+  Unsupported: "not checked",
+  ToolError: "the tool failed",
 };
 
 /** Badge glyph, theme color ID, and tooltip for one file or obligation. */
@@ -37,16 +39,14 @@ export interface ProofBadge {
 
 /** Reactive verification state root owned by one extension instance. */
 export interface VerifyStore {
-  /** Capabilities advertised by the connected language server. */
-  readonly capabilities: Signal<VerifyCapabilities | undefined>;
-  /** Latest workspace verification report received from the host. */
+  /** Latest server state. */
   readonly workspaceReport: Signal<VerificationWorkspaceReport | undefined>;
-  /** Active verifier ID filter, or `undefined` to show all verifiers. */
-  readonly filterVerifier: Signal<string | undefined>;
-  /** When true, only `Failed`, `Unknown`, and `Stale` obligations appear. */
-  readonly filterProblemsOnly: Signal<boolean>;
-  /** Filtered obligations across all files in the workspace. */
-  readonly filteredObligations: ReadonlySignal<readonly VerificationObligation[]>;
+  /** Apply a server snapshot without accepting older generations. */
+  readonly applyReport: (report: VerificationWorkspaceReport) => void;
+  /** One shared badge index for every visible editor and file. */
+  readonly marks: ReadonlySignal<ProofMarks>;
+  /** Code-first tree derived from this root. */
+  readonly tree: ReadonlySignal<ProofTreeNode[]>;
   /** Compact status bar summary text, or `undefined` when no verifiers are active. */
   readonly statusText: ReadonlySignal<string | undefined>;
   /** Mark a file's cached obligations `Stale` immediately on editor edit. */
@@ -76,204 +76,197 @@ export function badgeForVerdict(verdict: Verdict, freshness: Freshness): ProofBa
     return { glyph: "⟳", label: "Checking…", colorId: "charts.blue" };
   }
   if (freshness.kind === "Stale") {
-    return { glyph: "◌", label: "Stale (re-verify required)", colorId: "disabledForeground" };
+    return { glyph: "◌", label: "Code changed since last check", colorId: "disabledForeground" };
   }
   return currentVerdictBadge(verdict);
 }
 
+const CURRENT_BADGES = {
+  Proved: { glyph: "✓", label: "Proved", colorId: "testing.iconPassed" },
+  Failed: { glyph: "✗", label: "Failed", colorId: "testing.iconFailed" },
+} as const;
+
 /** Badge for a `Freshness::Current` verdict (`OutOfFuel`/`Timeout` show clock icon). */
 function currentVerdictBadge(verdict: Verdict): ProofBadge {
-  if (verdict.kind === "Proved") {
-    return { glyph: "✓", label: "Proved", colorId: "testing.iconPassed" };
-  }
-  if (verdict.kind === "Failed") {
-    return { glyph: "✗", label: "Failed", colorId: "testing.iconFailed" };
+  if (verdict.kind !== "Unknown") {
+    return CURRENT_BADGES[verdict.kind];
   }
   const timed = verdict.reason.kind === "OutOfFuel" || verdict.reason.kind === "Timeout";
   const label = `Unknown (${formatUnknownReason(verdict.reason)})`;
   return { glyph: timed ? "⏱" : "?", label, colorId: "charts.yellow" };
 }
 
-/** Full obligation label, explicitly marking model-only proofs and drifted bridges. */
-export function formatObligationLabel(obl: VerificationObligation): string {
-  const badge = badgeForVerdict(obl.verdict, obl.freshness);
-  if (isEffectiveProved(obl.verdict, obl.freshness) && isModelOnlyObligation(obl)) {
-    return `${badge.glyph} ${badge.label} · model only, not linked to code`;
+/** A proof about a different source revision cannot mark the current code green. */
+export function obligationBadge(row: VerificationObligation): ProofBadge {
+  const link = row.bridge;
+  if (link && (link.drifted || !link.revision_matches) && isEffectiveProved(row.verdict, row.freshness)) {
+    return { glyph: "?", label: "Unknown (source changed)", colorId: "charts.yellow" };
   }
-  if (obl.bridge?.drifted === true) {
-    return `${badge.glyph} ${badge.label} · bridge drifted`;
-  }
-  return `${badge.glyph} ${badge.label}`;
+  return badgeForVerdict(row.verdict, row.freshness);
 }
 
-/** Look up the badge for a given file path in `report`, if tracked. */
-export function badgeForFilePath(
-  report: VerificationWorkspaceReport | undefined,
-  filePath: string,
-  platform: NodeJS.Platform = process.platform,
-): ProofBadge | undefined {
-  const match = fileReportFor(report, filePath, platform);
-  return match === undefined ? undefined : badgeForVerdict(match.verdict, match.freshness);
+/** Plain text for the statement tooltip. */
+export function formatObligationLabel(row: VerificationObligation): string {
+  const badge = obligationBadge(row);
+  const scope = isModelOnlyObligation(row) ? " · model only, not linked to code" : "";
+  return badge.label + scope;
 }
 
-/** One Proof Explorer root: a verifier and its visible file reports. */
-export interface VerifierGroup {
-  /** Verifier ID (`muro`, `lean`, a host bridge). */
-  readonly verifierId: string;
-  /** Its file reports, in workspace report order. */
-  readonly files: readonly VerificationFileReport[];
-}
-
-/** Group `report`'s files by verifier, keeping only `verifierFilter` when one is set. */
-export function groupFilesByVerifier(
-  report: VerificationWorkspaceReport | undefined,
-  verifierFilter: string | undefined,
-): readonly VerifierGroup[] {
-  const groups = new Map<string, VerificationFileReport[]>();
-  for (const file of report?.files ?? []) {
-    if (verifierFilter === undefined || file.verifier_id === verifierFilter) {
-      groups.set(file.verifier_id, [...(groups.get(file.verifier_id) ?? []), file]);
-    }
-  }
-  return [...groups.entries()].map(([verifierId, files]) => ({ verifierId, files }));
-}
-
-/** One gutter mark: an obligation's declaration line and its badge. */
+/** One mark per declaration line, even with several checks at the same location. */
 export interface GutterMark {
-  /** Zero-based declaration line. */
   readonly line: number;
-  /** Verdict and freshness badge for the obligation. */
   readonly badge: ProofBadge;
 }
 
-/** Gutter marks for the obligations declared in `filePath` (bridged ones live elsewhere). */
+const PRIORITY: Readonly<Record<string, number>> = { "✗": 6, "⏱": 5, "?": 4, "◌": 3, "⟳": 2, "✓": 1 };
+
+function worst(left: ProofBadge | undefined, right: ProofBadge): ProofBadge {
+  return left && PRIORITY[left.glyph] >= PRIORITY[right.glyph] ? left : right;
+}
+
+function declarations(row: VerificationObligation): [string, number][] {
+  const lines: [string, number][] = [[row.file_path, row.range.start_line]];
+  const link = row.bridge;
+  if (link) {
+    lines.push([link.source_file, link.source_range.start_line], [link.proof_file, link.proof_range.start_line]);
+  }
+  return lines;
+}
+
+/** File and line badges indexed once per workspace signal update. */
+export interface ProofMarks {
+  readonly badge: (path: string) => ProofBadge | undefined;
+  readonly gutter: (path: string) => readonly GutterMark[];
+}
+
+interface MarkEntry {
+  readonly badge: ProofBadge;
+  readonly lines: Map<number, ProofBadge>;
+}
+
+function addMark(index: Map<string, MarkEntry>, key: string, mark: { badge: ProofBadge; line?: number }): void {
+  const old = index.get(key);
+  const lines = old?.lines ?? new Map<number, ProofBadge>();
+  if (mark.line !== undefined) {
+    lines.set(mark.line, worst(lines.get(mark.line), mark.badge));
+  }
+  index.set(key, { badge: worst(old?.badge, mark.badge), lines });
+}
+
+/** One bounded projection, discarded together with the source report. */
+function marksFor(report: VerificationWorkspaceReport | undefined, platform: NodeJS.Platform): ProofMarks {
+  const index = new Map<string, MarkEntry>();
+  const key = (path: string): string => comparablePath(path, platform);
+  for (const file of report?.files ?? []) {
+    addMark(index, key(file.file_path), { badge: badgeForVerdict(file.verdict, file.freshness) });
+    for (const row of file.obligations) {
+      const badge = obligationBadge(row);
+      for (const [path, line] of declarations(row)) {
+        addMark(index, key(path), { line, badge });
+      }
+    }
+  }
+  return {
+    badge: (path) => index.get(key(path))?.badge,
+    gutter: (path) => Array.from(index.get(key(path))?.lines ?? [], ([line, badge]) => ({ line, badge })),
+  };
+}
+
+/** Declaration marks for a standalone report. */
 export function gutterMarksForFile(
   report: VerificationWorkspaceReport | undefined,
   filePath: string,
   platform: NodeJS.Platform = process.platform,
 ): readonly GutterMark[] {
-  const wanted = comparablePath(filePath, platform);
-  const obligations = fileReportFor(report, filePath, platform)?.obligations ?? [];
-  return obligations
-    .filter((obl) => comparablePath(obl.file_path, platform) === wanted)
-    .map((obl) => ({ line: obl.range.start_line, badge: badgeForVerdict(obl.verdict, obl.freshness) }));
+  return marksFor(report, platform).gutter(filePath);
 }
 
-/** The tracked report for `filePath`, compared by platform path rules. */
-function fileReportFor(
+/** File badge for a standalone report. */
+export function badgeForFilePath(
   report: VerificationWorkspaceReport | undefined,
   filePath: string,
-  platform: NodeJS.Platform,
-): VerificationFileReport | undefined {
-  const wanted = comparablePath(filePath, platform);
-  return report?.files.find((entry) => comparablePath(entry.file_path, platform) === wanted);
+  platform: NodeJS.Platform = process.platform,
+): ProofBadge | undefined {
+  return marksFor(report, platform).badge(filePath);
 }
 
-/** Apply verifier and problem-only filters to workspace obligations. */
-function selectObligations(
-  report: VerificationWorkspaceReport | undefined,
-  verifierId: string | undefined,
-  problemsOnly: boolean,
-): readonly VerificationObligation[] {
-  if (report === undefined) {
-    return [];
-  }
-  const all = report.files.flatMap((file) => file.obligations);
-  return all.filter((obl) => matchesFilter(obl, verifierId, problemsOnly));
-}
-
-/** Check whether one obligation satisfies the active UI filters. */
-function matchesFilter(
-  obl: VerificationObligation,
-  verifierId: string | undefined,
-  problemsOnly: boolean,
-): boolean {
-  if (verifierId !== undefined && obl.verifier_id !== verifierId) {
-    return false;
-  }
-  return !problemsOnly || !isEffectiveProved(obl.verdict, obl.freshness);
-}
-
-/** Compute compact status bar text from the workspace report. */
 function formatStatusText(report: VerificationWorkspaceReport | undefined): string | undefined {
   if (report === undefined || report.files.length === 0) {
     return undefined;
   }
-  const parts = [
-    `✓ ${String(report.proved_count)}`,
-    `✗ ${String(report.failed_count)}`,
-    `? ${String(report.unknown_count)}`,
-  ];
-  if (report.stale_count > 0) {
-    parts.push(`◌ ${String(report.stale_count)} stale`);
+  const parts: string[] = [];
+  if (report.proved_count > 0) {
+    parts.push(`${String(report.proved_count)} proved`);
   }
-  return `Proofs: ${parts.join(" · ")}`;
+  if (report.failed_count > 0) {
+    parts.push(`${String(report.failed_count)} failed`);
+  }
+  if (report.unknown_count > 0) {
+    parts.push(`${String(report.unknown_count)} unknown`);
+  }
+  return parts.length === 0 ? undefined : parts.join(" · ");
 }
 
-/** Produce a copy of `file` with freshness retired to `Stale`. */
-function retireFileReport(file: VerificationFileReport): VerificationFileReport {
-  const stale: Freshness = { kind: "Stale" };
-  return {
-    ...file,
-    freshness: stale,
-    obligations: file.obligations.map((obl) => ({ ...obl, freshness: stale })),
-  };
+function retire(file: VerificationFileReport, wanted: string): VerificationFileReport {
+  const matches = (path: string): boolean => comparablePath(path, process.platform) === wanted;
+  const whole = matches(file.file_path);
+  const freshness: Freshness = { kind: "Stale" };
+  const obligations = file.obligations.map((row) =>
+    whole || declarations(row).some(([path]) => matches(path)) ? { ...row, freshness } : row,
+  );
+  return whole || obligations.some((row, index) => row !== file.obligations[index])
+    ? { ...file, freshness, obligations }
+    : file;
 }
 
-/** Recompute workspace counts after retiring one file to `Stale`. */
-function recomputeRetiredWorkspace(
-  report: VerificationWorkspaceReport,
-  files: readonly VerificationFileReport[],
-): VerificationWorkspaceReport {
-  const obligations = files.flatMap((entry) => entry.obligations);
-  const proved = obligations.filter((obl) => isEffectiveProved(obl.verdict, obl.freshness)).length;
-  const failed = obligations.filter((obl) => obl.verdict.kind === "Failed").length;
-  const unknown = obligations.filter((obl) => obl.verdict.kind === "Unknown").length;
-  const stale = obligations.filter((obl) => obl.freshness.kind === "Stale").length;
+function retireSource(report: VerificationWorkspaceReport, path: string): VerificationWorkspaceReport {
+  const wanted = comparablePath(path, process.platform);
+  const files = report.files.map((file) => retire(file, wanted));
+  if (files.every((file, index) => file === report.files[index])) {
+    return report;
+  }
+  const rows = files.flatMap((file) => file.obligations);
+  const count = (kind: Verdict["kind"]): number => rows.filter((row) => row.verdict.kind === kind).length;
   return {
     ...report,
+    files,
     freshness: { kind: "Stale" },
-    proved_count: proved,
-    failed_count: failed,
-    unknown_count: unknown,
-    stale_count: stale,
-    files: [...files],
+    // Counted as the server does: a failure stands until a check says otherwise.
+    proved_count: rows.filter((row) => isEffectiveProved(row.verdict, row.freshness)).length,
+    failed_count: count("Failed"),
+    unknown_count: count("Unknown"),
+    stale_count: rows.filter((row) => row.freshness.kind === "Stale").length,
   };
 }
 
-/** Build the handler that immediately retires a file report to `Stale` on edit. */
-function makeMarkStaleHandler(
-  workspaceReport: Signal<VerificationWorkspaceReport | undefined>,
-): (filePath: string) => void {
-  return (filePath: string): void => {
-    const current = workspaceReport.value;
-    if (current === undefined) {
-      return;
-    }
-    const wanted = comparablePath(filePath, process.platform);
-    const updated = current.files.map((entry) =>
-      comparablePath(entry.file_path, process.platform) === wanted ? retireFileReport(entry) : entry,
-    );
-    workspaceReport.value = recomputeRetiredWorkspace(current, updated);
-  };
-}
-
-/** Create a new reactive `VerifyStore` with zero module-level state. */
-export function createVerifyStore(): VerifyStore {
-  const capabilities = signal<VerifyCapabilities | undefined>(undefined);
+/** One reactive root per registration. Host metadata stays on the host's signal. */
+export function createVerifyStore(host?: Pick<VerifyHost, "projectOf" | "verifiers">): VerifyStore {
   const workspaceReport = signal<VerificationWorkspaceReport | undefined>(undefined);
-  const filterVerifier = signal<string | undefined>(undefined);
-  const filterProblemsOnly = signal<boolean>(false);
-  const filteredObligations = computed(() =>
-    selectObligations(workspaceReport.value, filterVerifier.value, filterProblemsOnly.value),
-  );
+  const marks = computed(() => marksFor(workspaceReport.value, process.platform));
+  const tree = computed(() => proofTree(workspaceReport.value, host));
   const statusText = computed(() => formatStatusText(workspaceReport.value));
-  const markFileStale = makeMarkStaleHandler(workspaceReport);
-  const reset = (): void => {
-    capabilities.value = undefined;
-    workspaceReport.value = undefined;
-    filterVerifier.value = undefined;
-    filterProblemsOnly.value = false;
+  const markFileStale = (path: string): void => {
+    const current = workspaceReport.peek();
+    if (current && marks.peek().badge(path)) {
+      workspaceReport.value = retireSource(current, path);
+    }
   };
-  return { capabilities, workspaceReport, filterVerifier, filterProblemsOnly, filteredObligations, statusText, markFileStale, reset };
+  const applyReport = receiveReports(workspaceReport);
+  const reset = (): void => {
+    workspaceReport.value = undefined;
+  };
+  return { workspaceReport, marks, tree, statusText, applyReport, markFileStale, reset };
+}
+
+function receiveReports(workspaceReport: VerifyStore["workspaceReport"]): VerifyStore["applyReport"] {
+  return (report: VerificationWorkspaceReport): void => {
+    const current = workspaceReport.peek();
+    if (
+      !current ||
+      report.generation > current.generation ||
+      (report.generation === current.generation && current.freshness.kind !== "Stale")
+    ) {
+      workspaceReport.value = report;
+    }
+  };
 }

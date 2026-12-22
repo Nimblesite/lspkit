@@ -38,11 +38,7 @@ pub struct VerifyCodeAction {
 pub fn obligation_badge(obl: &VerificationObligation) -> String {
     let base = match (&obl.verdict, &obl.freshness) {
         (_, Freshness::Running) => "⟳ Checking…".to_owned(),
-        (Verdict::Proved, Freshness::Stale) => "◌ Stale (re-verify required)".to_owned(),
-        (Verdict::Failed, Freshness::Stale) => "✗ Failed (stale)".to_owned(),
-        (Verdict::Unknown { reason }, Freshness::Stale) => {
-            format!("{} (stale)", unknown_badge(reason))
-        }
+        (_, Freshness::Stale) => "◌ Code changed since last check".to_owned(),
         (Verdict::Proved, Freshness::Current) => "✓ Proved".to_owned(),
         (Verdict::Failed, Freshness::Current) => "✗ Failed".to_owned(),
         (Verdict::Unknown { reason }, Freshness::Current) => unknown_badge(reason),
@@ -52,7 +48,7 @@ pub fn obligation_badge(obl: &VerificationObligation) -> String {
     } else if let Some(bridge) = &obl.bridge
         && bridge.drifted
     {
-        format!("{base} · bridge drifted")
+        format!("{base} · the code changed since this proof was reviewed")
     } else {
         base
     }
@@ -62,13 +58,13 @@ pub fn obligation_badge(obl: &VerificationObligation) -> String {
 #[must_use]
 pub fn unknown_badge(reason: &UnknownReason) -> String {
     match reason {
-        UnknownReason::OutOfFuel => "⏱ Unknown (out of fuel)".to_owned(),
-        UnknownReason::Timeout => "⏱ Unknown (timeout)".to_owned(),
-        UnknownReason::Hole => "? Unknown (unsolved hole)".to_owned(),
-        UnknownReason::AxiomDependency => "? Unknown (axiom dependency)".to_owned(),
-        UnknownReason::MissingEvidence => "? Unknown (missing evidence)".to_owned(),
-        UnknownReason::Unsupported => "? Unknown (unsupported)".to_owned(),
-        UnknownReason::ToolError => "? Unknown (tool error)".to_owned(),
+        UnknownReason::OutOfFuel => "⏱ Unknown (reached the check limit)".to_owned(),
+        UnknownReason::Timeout => "⏱ Unknown (timed out)".to_owned(),
+        UnknownReason::Hole => "? Unknown (unfinished proof)".to_owned(),
+        UnknownReason::AxiomDependency => "? Unknown (rests on an assumption)".to_owned(),
+        UnknownReason::MissingEvidence => "? Unknown (not proved yet)".to_owned(),
+        UnknownReason::Unsupported => "? Unknown (not checked)".to_owned(),
+        UnknownReason::ToolError => "? Unknown (the tool failed)".to_owned(),
     }
 }
 
@@ -79,6 +75,7 @@ pub fn file_code_lenses(prefix: &str, report: &VerificationFileReport) -> Vec<Ve
     report
         .obligations
         .iter()
+        .filter(|obl| obl.file_path == report.file_path)
         .map(|obl| VerifyCodeLens {
             range: obl.range.clone(),
             title: obligation_badge(obl),

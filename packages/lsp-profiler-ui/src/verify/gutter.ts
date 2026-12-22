@@ -2,9 +2,7 @@
 
 import { effect } from "@preact/signals-core";
 import * as vscode from "vscode";
-import type { GutterMark, ProofBadge, VerifyStore } from "./store";
-import { gutterMarksForFile } from "./store";
-import type { VerificationWorkspaceReport } from "./wire-generated";
+import type { GutterMark, ProofBadge, ProofMarks, VerifyStore } from "./store";
 
 /** Gutter glyph colors, matching VS Code's testing and chart palette. */
 const GLYPH_COLORS: Readonly<Record<string, string>> = {
@@ -25,10 +23,10 @@ export class VerifyGutterDecorations implements vscode.Disposable {
   /** Paint visible editors now and whenever the report or the visible editors change. */
   public constructor(store: VerifyStore) {
     this.stopEffect = effect(() => {
-      this.paint(store.workspaceReport.value, vscode.window.visibleTextEditors);
+      this.paint(store.marks.value, vscode.window.visibleTextEditors);
     });
     this.editorsChanged = vscode.window.onDidChangeVisibleTextEditors((editors) => {
-      this.paint(store.workspaceReport.peek(), editors);
+      this.paint(store.marks.peek(), editors);
     });
   }
 
@@ -43,12 +41,9 @@ export class VerifyGutterDecorations implements vscode.Disposable {
   }
 
   /** Set every glyph's ranges in each editor, clearing glyphs with no marks left. */
-  private paint(
-    report: VerificationWorkspaceReport | undefined,
-    editors: readonly vscode.TextEditor[],
-  ): void {
+  private paint(report: ProofMarks, editors: readonly vscode.TextEditor[]): void {
     for (const editor of editors) {
-      const marks = gutterMarksForFile(report, editor.document.uri.fsPath);
+      const marks = report.gutter(editor.document.uri.fsPath);
       for (const mark of marks) {
         this.typeFor(mark.badge);
       }

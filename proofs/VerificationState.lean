@@ -333,4 +333,22 @@ theorem markStaleOnEdit_monotone_generation (cur : DocVerifyState) (nextGen : Na
     cur.generation ≤ (markStaleOnEdit cur nextGen).generation := by
   simp [markStaleOnEdit, Nat.le_max_left]
 
+
+/-- [LSP-VERIFY-GENERIC] Each occurrence enters exactly one branch, including repeats. -/
+theorem explorer_partition (rows : List α) (linked : α → Bool) :
+    (rows.filter linked).length + (rows.filter (fun row => !linked row)).length = rows.length := by
+  induction rows with
+  | nil => rfl
+  | cons head tail ih =>
+    cases h : linked head <;> simp [List.filter, h] <;> omega
+
+/-- Only a current proof with an intact link can give the source a green badge. -/
+def sourceCheck (v : Verdict) (f : Freshness) (linked drifted matchesRevision : Bool) : Bool :=
+  isEffectiveProved v f && linked && !drifted && matchesRevision
+
+theorem sourceCheck_iff (v : Verdict) (f : Freshness) (linked drifted matchesRevision : Bool) :
+    sourceCheck v f linked drifted matchesRevision = true ↔
+      v = .proved ∧ f = .current ∧ linked = true ∧ drifted = false ∧ matchesRevision = true := by
+  cases v <;> cases f <;> simp [sourceCheck, isEffectiveProved, and_assoc]
+
 end LspVerify.VerificationState

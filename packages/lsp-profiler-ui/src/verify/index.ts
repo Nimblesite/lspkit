@@ -1,8 +1,9 @@
 // Verify surface of @nimblesite/lsp-profiler-ui, exported as `verify`. Implements [LSP-VERIFY-UI].
 
 import * as vscode from "vscode";
+import { batch } from "@preact/signals-core";
 import type { VerifyCommands } from "./commands";
-import { verifyCommands } from "./commands";
+import { editorCommands } from "./host";
 import { VerifyFileDecorationProvider } from "./decorations";
 import { ProofExplorerProvider } from "./explorer";
 import { VerifyGutterDecorations } from "./gutter";
@@ -12,7 +13,7 @@ import type { VerifyStore } from "./store";
 import { createVerifyStore } from "./store";
 
 export type { VerifyHost } from "./host";
-export type { ProofTreeNode } from "./explorer";
+export type { ProofTreeNode } from "./tree";
 export { verifyCommands } from "./commands";
 export type { VerifyCommands } from "./commands";
 export { VerifyFileDecorationProvider } from "./decorations";
@@ -20,13 +21,12 @@ export { ProofExplorerProvider } from "./explorer";
 export { VerifyGutterDecorations } from "./gutter";
 export { VerifyStatusBar } from "./status";
 export { fileNameOf } from "../paths";
-export type { GutterMark, ProofBadge, VerifierGroup, VerifyStore } from "./store";
+export type { GutterMark, ProofBadge, VerifyStore } from "./store";
 export {
   badgeForFilePath,
   badgeForVerdict,
   createVerifyStore,
   formatObligationLabel,
-  groupFilesByVerifier,
   gutterMarksForFile,
   formatUnknownReason,
   isEffectiveProved,
@@ -61,23 +61,20 @@ interface Closable {
 }
 
 /** Mount Proof Explorer, reactive file badges, gutter icons and status bar for `host`. */
-export function registerVerifyUi(
-  context: vscode.ExtensionContext,
-  host: VerifyHost,
-  options: VerifyUiOptions,
-): VerifyUi {
-  const store = createVerifyStore();
+export function registerVerifyUi(context: vscode.ExtensionContext, host: VerifyHost, options: VerifyUiOptions): VerifyUi {
+  const store = createVerifyStore(host);
   const explorer = new ProofExplorerProvider(store);
   const decorations = new VerifyFileDecorationProvider(store);
   const subscriptions = mountSubscriptions(host, store, { explorer, decorations, options });
-  context.subscriptions.push(...subscriptions);
+  const lifetime = new vscode.Disposable(() => { disposeAll(store, subscriptions); });
+  context.subscriptions.push(lifetime);
   return {
     store,
     explorer,
     decorations,
-    ...verifyCommands(host),
+    ...editorCommands(host),
     dispose: (): void => {
-      disposeAll(store, subscriptions);
+      lifetime.dispose();
     },
   };
 }
@@ -90,11 +87,7 @@ interface MountedProviders {
 }
 
 /** Register VS Code providers and server state listener into one disposable list. */
-function mountSubscriptions(
-  host: VerifyHost,
-  store: VerifyStore,
-  mounted: MountedProviders,
-): Closable[] {
+function mountSubscriptions(host: VerifyHost, store: VerifyStore, mounted: MountedProviders): Closable[] {
   const statusBar = new VerifyStatusBar(store, mounted.options.statusCommand);
   return [
     mounted.explorer,
@@ -103,9 +96,13 @@ function mountSubscriptions(
     new VerifyGutterDecorations(store),
     vscode.window.registerTreeDataProvider(mounted.options.viewId, mounted.explorer),
     vscode.window.registerFileDecorationProvider(mounted.decorations),
-    host.onStateChanged((report) => {
-      store.workspaceReport.value = report;
+
+    vscode.workspace.onDidChangeTextDocument(({ document, contentChanges }) => {
+      if (contentChanges.length > 0 && document.uri.scheme === "file") {
+        store.markFileStale(document.uri.fsPath);
+      }
     }),
+    subscribeReports(host, store),
   ];
 }
 
@@ -115,4 +112,17 @@ function disposeAll(store: VerifyStore, disposables: readonly Closable[]): void 
     disposable.dispose();
   }
   store.reset();
+}
+
+function subscribeReports(host: VerifyHost, store: VerifyStore): Closable {
+  return host.onStateChanged((report) => {
+    batch(() => {
+      store.applyReport(report);
+      for (const doc of vscode.workspace.textDocuments) {
+        if (doc.isDirty && doc.uri.scheme === "file") {
+          store.markFileStale(doc.uri.fsPath);
+        }
+      }
+    });
+  });
 }

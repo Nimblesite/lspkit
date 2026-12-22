@@ -11,20 +11,17 @@ import {
   gutterMarksForFile,
   isEffectiveProved,
 } from "../store";
-import type {
-  VerificationObligation,
-  VerificationWorkspaceReport,
-} from "../wire-generated";
+import type { VerificationObligation, VerificationWorkspaceReport } from "../wire-generated";
 
 function sampleObligation(overrides: Partial<VerificationObligation> = {}): VerificationObligation {
   return {
-    id: "muro:/ws/clamp.muro:clamp_ok:0",
+    id: "synthetic:/ws/clamp.synthetic:clamp_ok:0",
     name: "clamp_ok",
-    verifier_id: "muro",
+    verifier_id: "synthetic",
     kind: { kind: "Evidence" },
     verdict: { kind: "Proved" },
     freshness: { kind: "Current" },
-    file_path: "/ws/clamp.muro",
+    file_path: "/ws/clamp.synthetic",
     range: { start_line: 1, start_col: 0, end_line: 3, end_col: 0 },
     axioms: [],
     has_hole: false,
@@ -41,15 +38,12 @@ suite("verify store and verdict/freshness semantics", () => {
 
     const staleBadge = badgeForVerdict({ kind: "Proved" }, { kind: "Stale" });
     assert.equal(staleBadge.glyph, "◌");
-    assert.ok(staleBadge.label.includes("Stale"));
+    assert.ok(staleBadge.label.includes("Code changed since last check"));
 
-    const fuelBadge = badgeForVerdict(
-      { kind: "Unknown", reason: { kind: "OutOfFuel" } },
-      { kind: "Current" },
-    );
+    const fuelBadge = badgeForVerdict({ kind: "Unknown", reason: { kind: "OutOfFuel" } }, { kind: "Current" });
     assert.equal(fuelBadge.glyph, "⏱");
     assert.ok(fuelBadge.label.includes("Unknown"));
-    assert.ok(fuelBadge.label.includes("out of fuel"));
+    assert.ok(fuelBadge.label.includes("reached the check limit"));
   });
 
   test("model-only proofs are explicitly labeled and bridged proofs are not", () => {
@@ -62,7 +56,7 @@ suite("verify store and verdict/freshness semantics", () => {
         source_range: { start_line: 4, start_col: 0, end_line: 8, end_col: 0 },
         symbol_name: "Ledger.clamp",
         source_language: { kind: "FSharp" },
-        proof_file: "/ws/Clamp.lean",
+        proof_file: "/ws/Clamp.proof",
         proof_range: { start_line: 1, start_col: 0, end_line: 5, end_col: 0 },
         theorem_name: "clamp_within",
         drifted: false,
@@ -79,7 +73,7 @@ suite("verify store and verdict/freshness semantics", () => {
         source_range: { start_line: 4, start_col: 0, end_line: 8, end_col: 0 },
         symbol_name: "Ledger.clamp",
         source_language: { kind: "FSharp" },
-        proof_file: "/ws/Clamp.lean",
+        proof_file: "/ws/Clamp.proof",
         proof_range: { start_line: 1, start_col: 0, end_line: 5, end_col: 0 },
         theorem_name: "clamp_within",
         drifted: true,
@@ -87,7 +81,7 @@ suite("verify store and verdict/freshness semantics", () => {
         revision_matches: true,
       },
     });
-    assert.ok(formatObligationLabel(drifted).includes("bridge drifted"));
+    assert.ok(formatObligationLabel(drifted).includes("Unknown (source changed)"));
   });
 
   test("markFileStale immediately retires Proved count and updates file badges", () => {
@@ -104,8 +98,8 @@ suite("verify store and verdict/freshness semantics", () => {
       stale_count: 0,
       files: [
         {
-          file_path: "/ws/clamp.muro",
-          verifier_id: "muro",
+          file_path: "/ws/clamp.synthetic",
+          verifier_id: "synthetic",
           generation: 1,
           verdict: { kind: "Proved" },
           freshness: { kind: "Current" },
@@ -119,19 +113,17 @@ suite("verify store and verdict/freshness semantics", () => {
       coverage: [],
     };
     store.workspaceReport.value = report;
-    assert.equal(store.statusText.value, "Proofs: ✓ 1 · ✗ 0 · ? 0");
-    assert.equal(badgeForFilePath(store.workspaceReport.value, "/ws/clamp.muro", "darwin")?.glyph, "✓");
+    assert.equal(store.statusText.value, "1 proved");
+    assert.equal(badgeForFilePath(store.workspaceReport.value, "/ws/clamp.synthetic", "darwin")?.glyph, "✓");
 
-    store.markFileStale("/ws/clamp.muro");
+    store.markFileStale("/ws/clamp.synthetic");
     assert.equal(store.workspaceReport.value?.proved_count, 0);
     assert.equal(store.workspaceReport.value?.stale_count, 1);
-    assert.equal(store.statusText.value, "Proofs: ✓ 0 · ✗ 0 · ? 0 · ◌ 1 stale");
-    assert.equal(badgeForFilePath(store.workspaceReport.value, "/ws/clamp.muro", "darwin")?.glyph, "◌");
+    assert.equal(store.statusText.value, undefined);
+    assert.equal(badgeForFilePath(store.workspaceReport.value, "/ws/clamp.synthetic", "darwin")?.glyph, "◌");
 
-    store.filterProblemsOnly.value = true;
-    assert.equal(store.filteredObligations.value.length, 1);
-    store.filterVerifier.value = "lean";
-    assert.equal(store.filteredObligations.value.length, 0);
+    assert.equal(store.tree.value.length, 1);
+    assert.equal(store.tree.value[0]?.kind, "unlinked");
 
     store.reset();
     assert.equal(store.statusText.value, undefined);
@@ -144,7 +136,11 @@ suite("verify store and verdict/freshness semantics", () => {
       range: { start_line: 7, start_col: 0, end_line: 9, end_col: 0 },
     });
     const bridged = sampleObligation({ name: "clamp_code", file_path: "/ws/Clamp.fs" });
-    const stale = sampleObligation({ name: "clamp_old", freshness: { kind: "Stale" } });
+    const stale = sampleObligation({
+      range: { ...failed.range, start_line: 8 },
+      name: "clamp_old",
+      freshness: { kind: "Stale" },
+    });
     const report: VerificationWorkspaceReport = {
       generation: 1,
       verdict: { kind: "Failed" },
@@ -155,8 +151,8 @@ suite("verify store and verdict/freshness semantics", () => {
       stale_count: 1,
       files: [
         {
-          file_path: "/ws/clamp.muro",
-          verifier_id: "muro",
+          file_path: "/ws/clamp.synthetic",
+          verifier_id: "synthetic",
           generation: 1,
           verdict: { kind: "Failed" },
           freshness: { kind: "Current" },
@@ -169,28 +165,25 @@ suite("verify store and verdict/freshness semantics", () => {
       ],
       coverage: [],
     };
-    const marks = gutterMarksForFile(report, "/ws/sub/../clamp.muro", "linux");
+    const marks = gutterMarksForFile(report, "/ws/sub/../clamp.synthetic", "linux");
     assert.deepEqual(
       marks.map((mark) => [mark.line, mark.badge.glyph]),
       [
         [1, "✓"],
         [7, "✗"],
-        [1, "◌"],
+        [8, "◌"],
       ],
       "the bridged obligation is drawn in Clamp.fs, not the book",
     );
     assert.equal(marks[1]?.badge.label, "Failed");
-    assert.deepEqual(gutterMarksForFile(report, "/ws/CLAMP.muro", "linux"), [], "posix is case-sensitive");
-    assert.equal(gutterMarksForFile(report, String.raw`/WS/CLAMP.muro`, "win32").length, 3);
-    assert.deepEqual(gutterMarksForFile(undefined, "/ws/clamp.muro", "linux"), []);
+    assert.deepEqual(gutterMarksForFile(report, "/ws/CLAMP.synthetic", "linux"), [], "posix is case-sensitive");
+    assert.equal(gutterMarksForFile(report, String.raw`/WS/CLAMP.synthetic`, "win32").length, 3);
+    assert.deepEqual(gutterMarksForFile(undefined, "/ws/clamp.synthetic", "linux"), []);
   });
 
   test("paths.ts normalizes win32 case-insensitively and posix case-sensitively", () => {
-    assert.equal(
-      comparablePath(String.raw`C:\Repo\Sub\..\Clamp.muro`, "win32"),
-      String.raw`c:\repo\clamp.muro`,
-    );
-    assert.equal(comparablePath("/Repo/Sub/../Clamp.muro", "linux"), "/Repo/Clamp.muro");
-    assert.equal(fileNameOf(String.raw`C:\Repo\Clamp.muro`, "win32"), "Clamp.muro");
+    assert.equal(comparablePath(String.raw`C:\Repo\Sub\..\Clamp.synthetic`, "win32"), String.raw`c:\repo\clamp.synthetic`);
+    assert.equal(comparablePath("/Repo/Sub/../Clamp.synthetic", "linux"), "/Repo/Clamp.synthetic");
+    assert.equal(fileNameOf(String.raw`C:\Repo\Clamp.synthetic`, "win32"), "Clamp.synthetic");
   });
 });

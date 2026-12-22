@@ -75,6 +75,9 @@ node_packages() {
   local dir
   typediagram --version 2>/dev/null | grep -qF "${TYPEDIAGRAM#*@}" ||
     as_root env "PATH=$PATH" npm install -g --no-audit --no-fund "$TYPEDIAGRAM" >/dev/null
+  local bin
+  bin=$(npm prefix -g)/bin/typediagram
+  [ "$bin" = /usr/local/bin/typediagram ] || as_root ln -sfn "$bin" /usr/local/bin/typediagram
   for dir in website packages/lsp-profiler-ui; do
     [ "$dir/node_modules/.package-lock.json" -nt "$dir/package-lock.json" ] || npm ci --prefix "$dir" --no-audit --no-fund >/dev/null
   done

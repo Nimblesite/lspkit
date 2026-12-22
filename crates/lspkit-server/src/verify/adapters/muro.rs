@@ -62,7 +62,7 @@ const MURO_SPEC: ToolVerifierSpec = ToolVerifierSpec {
     display_name: "Muro",
     summary: "Proves equations and protocols about a model of your code and generates F# and C# tests.",
     extensions: &[".muro"],
-    manifest_files: &["muro.toml"],
+    manifest_files: &[],
     binary: "muro",
     install_hint: MURO_INSTALL_HINT,
     homepage: "https://muro-lang.dev",

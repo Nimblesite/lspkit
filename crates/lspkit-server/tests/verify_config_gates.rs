@@ -2,14 +2,18 @@
 //! Lean toolchain wins. Tests [LSP-VERIFY-ERRORS], [LSP-VERIFY-ADAPTER-LEAN].
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::Arc;
 
 #[path = "verify_common/lean_tool.rs"]
 mod lean_tool;
 
 use lspkit_server::verify::adapters::elan::newest_toolchain;
+use lspkit_server::verify::adapters::{LeanBackend, MuroBackend};
 use lspkit_server::verify::wire::VerifyFileParams;
-use lspkit_server::verify::{NoopEvents, VerificationService, VerifyConfig, VerifyContext};
+use lspkit_server::verify::{
+    NoopEvents, VerificationService, VerifierBackend, VerifyConfig, VerifyContext,
+};
 
 fn lean_params(path: &str, verifier_id: Option<&str>) -> VerifyFileParams {
     VerifyFileParams {
@@ -129,4 +133,30 @@ fn newest_lean_toolchain_compares_versions_numerically() {
         "a nightly is used when nothing stable is installed"
     );
     assert_eq!(newest_toolchain(std::iter::empty()), None);
+}
+
+/// Editors list what a verifier names as proofs, so it names only what it checks: a
+/// build file such as `lakefile.toml` is no proof.
+#[tokio::test]
+async fn every_file_a_verifier_names_is_one_it_checks() {
+    let ctx = VerifyContext {
+        workspace_root: None,
+        config: VerifyConfig::default(),
+    };
+    let backends: [&dyn VerifierBackend; 2] = [&LeanBackend, &MuroBackend];
+    for backend in backends {
+        let info = backend.info(&ctx).await;
+        let named = info
+            .extensions
+            .iter()
+            .map(|extension| format!("a{extension}"));
+        for file in named.chain(info.manifest_files) {
+            assert!(
+                backend.handles_file(Path::new(&file)),
+                "{}: {file}",
+                info.id
+            );
+        }
+        assert!(!info.extensions.is_empty(), "{}", info.id);
+    }
 }

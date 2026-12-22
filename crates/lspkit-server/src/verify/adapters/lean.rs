@@ -44,7 +44,7 @@ const LEAN_SPEC: ToolVerifierSpec = ToolVerifierSpec {
     display_name: "Lean 4",
     summary: "Proves theorems about a model of your code and reports unfinished steps and assumptions.",
     extensions: &[".lean"],
-    manifest_files: &["lakefile.toml", "lakefile.lean"],
+    manifest_files: &[],
     binary: "lean",
     install_hint: LEAN_INSTALL_HINT,
     homepage: "https://lean-lang.org",

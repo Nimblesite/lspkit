@@ -35,7 +35,7 @@ pub struct ToolVerifierSpec {
     pub summary: &'static str,
     /// Handled source file extensions (with leading dot).
     pub extensions: &'static [&'static str],
-    /// Workspace manifest files that activate this verifier.
+    /// Project files this verifier checks by name; never its settings or build files.
     pub manifest_files: &'static [&'static str],
     /// Default binary name searched on `PATH`.
     pub binary: &'static str,

@@ -259,10 +259,10 @@ fn obligation_badges_lean_fallback_and_path_scanner_behave_cleanly() {
     assert!(obligation_badge(&base_obl).contains("Checking"));
     let mut stale_obl = base_obl.clone();
     stale_obl.freshness = Freshness::Stale;
-    assert!(obligation_badge(&stale_obl).contains("Stale"));
+    assert!(obligation_badge(&stale_obl).contains("changed since last check"));
     let mut drifted_obl = base_obl;
     drifted_obl.freshness = Freshness::Current;
-    assert!(obligation_badge(&drifted_obl).contains("bridge drifted"));
+    assert!(obligation_badge(&drifted_obl).contains("since this proof was reviewed"));
 
     // Lean stderr fallback when exit fails without JSON lines
     let err_report = build_lean_report("/ws/err.lean", "", "", "fatal lean crash", false, 5);

@@ -59,7 +59,7 @@ impl MuroBackend {
 const MURO_SPEC: ToolVerifierSpec = ToolVerifierSpec {
     id: "muro",
     display_name: "Muro",
-    summary: "Dependently typed spec/run/evidence and protocol checker with F#/C# xUnit test emission.",
+    summary: "Proves equations and protocols about a model of your code and generates F# and C# tests.",
     extensions: &[".muro"],
     manifest_files: &["muro.toml"],
     binary: "muro",

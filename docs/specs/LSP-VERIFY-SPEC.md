@@ -33,12 +33,20 @@ A change that violates one of these invariants is wrong, regardless of what else
 - **Verdict is strictly separate from Freshness ([LSP-VERIFY-VERDICT], [LSP-VERIFY-FRESHNESS]).** `Verdict` is `Proved | Failed | Unknown { reason }`. `Freshness` is `Current | Running | Stale`. A `Stale` or `Running` `Proved` verdict is NEVER shown or counted as currently proved.
 - **Soundness-first classification.** Missing evidence, unsolved holes (`?`, `sorry`, `admit`), axiom declarations, axiom dependencies, `out of fuel`, timeouts, unsupported features, and tool errors NEVER classify or aggregate as `Proved`. `OutOfFuel` and `Timeout` are `Unknown` reasons everywhere — in counts, aggregation, and CI gates (the UI may render a distinct clock icon for them, while still counting them as `Unknown`).
 - **Model-only proofs never inflate code coverage.** A proof with `bridge = None` is explicitly model-only ("model only, not linked to code"). Passing generated tests never increase proof counts.
-- **Verifier-neutral core and UI.** Nothing in `VerificationService`, the wire model, or `@nimblesite/lsp-profiler-ui` (`verify` export) branches on a hardcoded verifier ID to unlock UI chrome. Every action and badge derives strictly from `VerifierCapabilities` and wire data.
+- **One generic UI, no favourite ([LSP-VERIFY-GENERIC]).** Nothing in `VerificationService`, the wire model, or `@nimblesite/lsp-profiler-ui` (`verify` export) branches on a verifier ID.
 - **Rust owns computation; UI renders and forwards.** Discovery, subprocess containment, JSON parsing, classification, aggregation, coverage math, and LSP projections live in Rust. The UI renders generated wire types and forwards `workspace/executeCommand` calls.
 - **Zero-footprint default.** A workspace with no matching proof files or explicit configuration spawns zero verifier processes and writes zero files.
 - **Centralized path handling ([LSP-VERIFY-PATHS]).** Rust uses `lspkit::path` exclusively; TypeScript uses `packages/lsp-profiler-ui/src/paths.ts` exclusively.
 - **Memory lifetime discipline ([LSP-VERIFY-LIFETIMES]).** Every keyed map in `VerificationService` evicts per-URI state on `forget_document` (`didClose`) and drops all entries on `clear()`. Every spawned verifier runs with `kill_on_drop(true)`, a bounded timeout, capped output and whole-tree kill. Every long-lived store ships a `Weak` / eviction regression test.
 - **No `unwrap()`, `expect()`, `panic!`, indexing, or `as` casts in production code.** Every failure returns a typed `VerifyError`.
+
+### [LSP-VERIFY-GENERIC] One generic UI, no favourite verifier
+
+The UI exists to let people easily add formal guarantees and proofs to their code. It supports many proof languages and systems and **favours none**:
+
+- Nothing is preselected, recommended or given its own chrome, and lists sort by display name.
+- The tree starts from the user's code; the system that checked a result is a label on it.
+- Every name, install step, starter proof, action and badge comes from `VerifierInfo`, `VerifierCapabilities` and wire data, so adding a system changes no UI code.
 
 ### [LSP-VERIFY-PATHS] Paths and file URIs
 
@@ -191,7 +199,7 @@ Pinned and verified against **Muro `v0.28.23`** ([GitHub release](https://github
 
 `@nimblesite/lsp-profiler-ui` (`verify` export) consumes `wire-generated.ts` directly (zero duplicate model interfaces) and stores all reactive state in one `VerifyStore` built on `@preact/signals-core` signals:
 
-- **Proof Explorer (`TreeDataProvider`):** Groups by Verifier → File → Obligation; clearly separates linked code proofs from "model only, not linked to code" proofs; shows verdict + freshness icons (`✓` only for `Proved` + `Current`, `✗` for `Failed`, `⏱` for `Unknown(OutOfFuel|Timeout)`, `?` for other `Unknown`, `⟳` for `Running`, dimmed stale badge for `Stale`).
+- **Proof Explorer (`TreeDataProvider`):** Starts from the user's code: Project → Method → Guarantee, with the verifier as a label on each guarantee ([LSP-VERIFY-GENERIC]); proofs with no code link sit apart under "Not linked to code"; shows verdict + freshness icons (`✓` only for `Proved` + `Current`, `✗` for `Failed`, `⏱` for `Unknown(OutOfFuel|Timeout)`, `?` for other `Unknown`, `⟳` for `Running`, dimmed stale badge for `Stale`).
 - **Reactive `FileDecorationProvider`:** Paints file badges from `VerifyStore` signals.
 - **Editor Gutter Decorations & Status Bar:** Per-declaration gutter icons and workspace status summary (hidden when zero verifiers are active).
 - **Detail & Setup Views:** Lightweight capability-gated inspection of one obligation (showing verdict, freshness, reason, related locations, counterexample witness when supplied by the backend, and generated artifacts) without rebuilding prover-specific IDEs.

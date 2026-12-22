@@ -13,7 +13,7 @@ use crate::verify::backend::{VerifierBackend, VerifyConfig, VerifyContext};
 use crate::verify::commands::{self, Method};
 use crate::verify::error::VerifyError;
 use crate::verify::paths;
-use crate::verify::state::VerifyStore;
+use crate::verify::state::{VerifyStore, refresh};
 use crate::verify::wire::{
     DetectToolsParams, Freshness, GenerateTestsParams, GeneratedArtifactReport, ToolDetectionEntry,
     ToolDetectionReport, VerificationFileReport, VerificationWorkspaceReport, VerifyCapabilities,
@@ -100,13 +100,13 @@ impl VerificationService {
     }
 
     /// Immediately retire a document's freshness to `Stale` on edit (`didChange`).
-    /// Returns the new monotonic document generation.
+    /// Returns the new monotonic document generation, or 0 when it was never verified.
     pub fn on_document_changed(&self, file_path: &Path) -> u64 {
         self.on_documents_changed([file_path])
     }
 
     /// Retire several documents at once, pushing one report for all of them. Returns the
-    /// newest document generation.
+    /// newest document generation, or 0 when none of them was ever verified.
     pub fn on_documents_changed<'a>(&self, files: impl IntoIterator<Item = &'a Path>) -> u64 {
         // Only a report turning stale changes what the UI shows: repeat keystrokes and
         // untracked files push nothing.
@@ -116,7 +116,7 @@ impl VerificationService {
                 let report = guard.file_report(file);
                 report.is_some_and(|report| report.freshness != Freshness::Stale)
             });
-            let generations = normalized.iter().map(|file| guard.mark_stale(file));
+            let generations = normalized.iter().filter_map(|file| guard.mark_stale(file));
             let newest = generations.max().unwrap_or(0);
             (newest, turns_stale.then(|| guard.workspace_report()))
         });
@@ -407,8 +407,7 @@ impl VerificationService {
     /// A tracked document's ⟳ is pushed when `notify` is set.
     fn begin_run(&self, key: &str, notify: bool) -> u64 {
         let (cur_gen, snapshot) = self.with_store(|guard| {
-            let cur_gen = guard.generation_of(key);
-            guard.mark_running(key, cur_gen);
+            let cur_gen = guard.begin_run(key);
             let tracked = guard.file_report(key).is_some();
             (
                 cur_gen,
@@ -423,7 +422,7 @@ impl VerificationService {
     fn fail_run(&self, key: &str, notify: bool) {
         let snapshot = self.with_store(|guard| {
             let tracked = guard.file_report(key).is_some();
-            guard.mark_stale_if_tracked(key);
+            guard.fail_run(key);
             (notify && tracked).then(|| guard.workspace_report())
         });
         self.push(snapshot);
@@ -441,16 +440,20 @@ impl VerificationService {
         }
     }
 
-    /// Record completed report if its generation was not superseded.
+    /// Record a completed report if its run was not superseded. A superseded result with
+    /// nothing newer to show comes back `Stale`: it describes text that is gone.
     fn finish_run(
         &self,
-        report: VerificationFileReport,
+        mut report: VerificationFileReport,
         run_gen: u64,
     ) -> (VerificationFileReport, Option<VerificationWorkspaceReport>) {
         self.with_store(|guard| {
             let key = report.file_path.clone();
             let accepted = guard.record_report(report.clone(), run_gen);
-            let final_report = guard.file_report(&key).cloned().unwrap_or(report);
+            let final_report = guard.file_report(&key).cloned().unwrap_or_else(|| {
+                refresh(&mut report, &Freshness::Stale);
+                report
+            });
             (final_report, accepted.then(|| guard.workspace_report()))
         })
     }

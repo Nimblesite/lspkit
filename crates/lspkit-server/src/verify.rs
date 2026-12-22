@@ -31,7 +31,6 @@ pub use backend::{VerifierBackend, VerifyConfig, VerifyContext};
 pub use error::VerifyError;
 pub use service::{NoopEvents, VerificationService, VerifyEvents};
 pub use state::{
-    DocVerifyState, VerifyStore, aggregate_freshness, aggregate_verdicts, apply_result,
-    classify_obligation, combine_freshness, combine_verdict, is_effective_proved,
-    mark_stale_on_edit,
+    VerifyStore, aggregate_freshness, aggregate_verdicts, classify_obligation, combine_freshness,
+    combine_verdict, is_effective_proved,
 };

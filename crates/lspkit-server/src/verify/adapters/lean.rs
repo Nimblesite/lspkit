@@ -81,6 +81,9 @@ impl VerifierBackend for LeanBackend {
         ctx: &VerifyContext,
         params: &VerifyFileParams,
     ) -> Result<VerificationFileReport, VerifyError> {
+        // Elaborating a file runs its `#eval`s and macros, and its `lean-toolchain` picks the
+        // compiler, so checking a Lean file is running it.
+        ctx.require_trust("running a Lean file")?;
         let resolved_bin = ctx.resolve_tool("lean", "lean", "lean", LEAN_INSTALL_HINT)?;
         let configured = ctx
             .config

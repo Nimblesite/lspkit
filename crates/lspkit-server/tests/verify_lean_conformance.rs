@@ -8,6 +8,8 @@
 //! - All 20 `aggregate_freshness` unordered multisets up to size 3, AND every
 //!   permutation of each multiset.
 //! - All 27 `(Verdict, Freshness)` pairs for `is_effective_proved`.
+//! - All 341 sequences of up to 4 document events after a run begins, replayed on the
+//!   shipped `VerifyStore`: is the run's late result accepted?
 //! - Re-executes Lean live (Lean is required, as in CI) to verify
 //!   that `docs/models/verification-state-conformance.json` has zero drift from
 //!   `proofs/VerificationState.lean`.
@@ -19,10 +21,10 @@ use std::process::Command;
 mod lean_tool;
 
 use lspkit_server::verify::state::{
-    AxiomUsage, ObligationFacts, aggregate_freshness, aggregate_verdicts, classify_obligation,
-    is_effective_proved,
+    AxiomUsage, ObligationFacts, VerifyStore, aggregate_freshness, aggregate_verdicts,
+    classify_obligation, is_effective_proved,
 };
-use lspkit_server::verify::wire::{Freshness, Verdict};
+use lspkit_server::verify::wire::{Freshness, Verdict, VerificationFileReport};
 use serde::Deserialize;
 
 /// Root structure of `docs/models/verification-state-conformance.json`.
@@ -36,6 +38,31 @@ struct ConformanceTable {
     aggregate_freshness: Vec<FreshnessAggRow>,
     /// All 27 `isEffectiveProved` rows.
     effective_proved: Vec<EffectiveRow>,
+    /// All 341 `DocClock` event sequences up to length 4.
+    late_results: Vec<LateResultRow>,
+}
+
+/// What happened to a document while a run of it was in flight. Mirrors Lean's `DocEvent`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum DocEvent {
+    /// Another run of the same document started.
+    Begin,
+    /// The document was edited.
+    Edit,
+    /// The document was forgotten.
+    Forget,
+    /// Another document changed.
+    Other,
+}
+
+/// Whether a run's result still counts after `events`.
+#[derive(Debug, Deserialize)]
+struct LateResultRow {
+    /// Events between the run's start and its result.
+    events: Vec<DocEvent>,
+    /// Expected answer from Lean.
+    accepted: bool,
 }
 
 /// One row of the 32-case `classifyObligation` truth table.
@@ -194,6 +221,84 @@ fn rust_state_machine_matches_lean_emitted_conformance_table() {
             got, row.effective_proved,
             "drift on is_effective_proved row {row:?}"
         );
+    }
+}
+
+/// A minimal proved report for `file`.
+fn proved_report(file: &str) -> Result<VerificationFileReport, serde_json::Error> {
+    serde_json::from_value(serde_json::json!({
+        "file_path": file, "verifier_id": "any", "obligations": [], "diagnostics": [],
+        "verdict": { "kind": "Proved" }, "freshness": { "kind": "Current" },
+        "artifacts": [], "witnesses": [], "generation": 0, "duration_ms": 0
+    }))
+}
+
+#[test]
+fn a_superseded_run_never_overwrites_newer_state() {
+    const FILE: &str = "/ws/doc";
+    let report = proved_report(FILE).expect("report deserializes");
+    let mut store = VerifyStore::new();
+    assert_eq!(
+        store.mark_stale(FILE),
+        None,
+        "never verified: nothing to retire"
+    );
+    assert_eq!(store.tracked_count(), 0, "and nothing stored for it");
+
+    let first = store.begin_run(FILE);
+    let edited = store
+        .mark_stale(FILE)
+        .expect("a running document is tracked");
+    assert!(edited > first);
+    assert!(!store.record_report(report.clone(), first));
+    assert!(
+        store.file_report(FILE).is_none(),
+        "the late report was rejected"
+    );
+
+    let second = store.begin_run(FILE);
+    assert_eq!(second, edited, "a run belongs to the newest text");
+    store.fail_run(FILE);
+    assert!(
+        store.record_report(report.clone(), second),
+        "another run's failure does not discard this one"
+    );
+    assert_eq!(
+        store.file_report(FILE).map(|r| r.verdict.clone()),
+        Some(Verdict::Proved)
+    );
+
+    store.forget_document(FILE);
+    assert!(!store.record_report(report.clone(), second), "forgotten");
+    let third = store.begin_run(FILE);
+    assert!(third > second, "a generation is never handed out twice");
+    assert!(!store.record_report(report.clone(), second));
+    assert!(store.record_report(report, third));
+}
+
+#[test]
+fn a_late_result_counts_exactly_when_lean_says_so() {
+    const FILE: &str = "/ws/doc";
+    let (_raw, table) = load_table().expect("load conformance table");
+    assert_eq!(table.late_results.len(), 341, "4^0 + 4^1 + 4^2 + 4^3 + 4^4");
+    let report = proved_report(FILE).expect("report deserializes");
+    for row in &table.late_results {
+        let mut store = VerifyStore::new();
+        let run = store.begin_run(FILE);
+        for event in &row.events {
+            match event {
+                DocEvent::Begin => drop(store.begin_run(FILE)),
+                DocEvent::Edit => drop(store.mark_stale(FILE)),
+                DocEvent::Forget => store.forget_document(FILE),
+                DocEvent::Other => store.fail_run("/ws/other"),
+            }
+        }
+        let accepted = store.record_report(report.clone(), run);
+        assert_eq!(accepted, row.accepted, "drift on {row:?}");
+        assert_eq!(store.file_report(FILE).is_some(), accepted, "{row:?}");
+        let proved = store.workspace_report().proved_count;
+        assert_eq!(proved, 0, "no obligations, nothing proved: {row:?}");
+        assert!(store.tracked_count() <= 1, "one document at most: {row:?}");
     }
 }
 

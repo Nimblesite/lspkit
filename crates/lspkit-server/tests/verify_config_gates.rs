@@ -4,6 +4,9 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+#[path = "verify_common/lean_tool.rs"]
+mod lean_tool;
+
 use lspkit_server::verify::adapters::elan::newest_toolchain;
 use lspkit_server::verify::wire::VerifyFileParams;
 use lspkit_server::verify::{NoopEvents, VerificationService, VerifyConfig, VerifyContext};
@@ -44,6 +47,42 @@ async fn disabled_verifiers_never_run() {
         caps.verifiers.iter().any(|v| v.id == "lean"),
         "capabilities still list every registered verifier"
     );
+}
+
+/// Elaborating a Lean file runs its `#eval`s, so an untrusted workspace never starts Lean.
+#[tokio::test]
+async fn an_untrusted_workspace_never_runs_a_lean_file() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let lean = tmp.path().join("Evil.lean");
+    let marker = tmp.path().join("ran");
+    let source = format!(
+        "#eval IO.FS.writeFile {:?} \"x\"\ntheorem t : 1 = 1 := rfl\n",
+        marker.to_string_lossy()
+    );
+    std::fs::write(&lean, &source).expect("lean file");
+    let svc = VerificationService::with_default_backends(Arc::new(NoopEvents));
+    svc.set_workspace_root(Some(tmp.path().to_path_buf()));
+    let mut params = lean_params(&lean.to_string_lossy(), None);
+    for content in [None, Some(source.clone())] {
+        params.content = content;
+        let err = svc.verify_file(&params).await.expect_err("untrusted");
+        assert_eq!(err.code(), -32015, "{err}");
+        assert_eq!(
+            err.to_string(),
+            "running a Lean file is blocked in an untrusted workspace"
+        );
+        assert!(!marker.exists(), "the file's code never ran");
+    }
+
+    let _lean = lean_tool::require("lean");
+    svc.update_config(VerifyConfig {
+        trusted_workspace: true,
+        ..VerifyConfig::default()
+    });
+    params.timeout_secs = Some(60);
+    let report = svc.verify_file(&params).await.expect("trusted");
+    assert!(marker.exists(), "checking a Lean file really runs it");
+    assert_eq!(report.obligations.len(), 1, "{report:?}");
 }
 
 #[test]

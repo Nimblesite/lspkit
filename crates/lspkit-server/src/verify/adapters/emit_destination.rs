@@ -24,11 +24,7 @@ pub fn emit_destination(
     marker: &str,
     ctx: &VerifyContext,
 ) -> Result<PathBuf, VerifyError> {
-    if !ctx.config.trusted_workspace {
-        return Err(VerifyError::UntrustedWorkspace(
-            "writing generated tests".to_owned(),
-        ));
-    }
+    ctx.require_trust("writing generated tests")?;
     let dest = canonical_destination(&requested_destination(src, override_out, suffix, ctx))?;
     // Canonical, so an empty or missing root never contains everything.
     let root = ctx

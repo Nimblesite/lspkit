@@ -13,7 +13,6 @@ use lspkit_server::verify::adapters::muro::{
 use lspkit_server::verify::lsp::obligation_badge;
 use lspkit_server::verify::paths::find_command;
 use lspkit_server::verify::process::run_command_bounded;
-use lspkit_server::verify::state::{DocVerifyState, VerifyStore, apply_result};
 use lspkit_server::verify::wire::{DetectToolsParams, VerifyFileParams, VerifyWorkspaceParams};
 use lspkit_server::verify::wire::{
     Freshness, ObligationKind, UnknownReason, Verdict, VerificationFileReport,
@@ -167,34 +166,6 @@ fn stale_failed_and_unknown_badges_never_read_as_current() {
         "{current:?}"
     );
     assert!(badges.iter().all(|b| !b.contains("✓")), "{badges:?}");
-}
-
-#[test]
-fn an_older_generation_never_overwrites_newer_state() {
-    let current = DocVerifyState {
-        generation: 5,
-        verdict: Verdict::Failed,
-        freshness: Freshness::Stale,
-    };
-    let late = apply_result(&current, 4, Verdict::Proved, Freshness::Current);
-    assert_eq!(late, current, "a late result is dropped");
-    let fresh = apply_result(&current, 5, Verdict::Proved, Freshness::Current);
-    assert_eq!(fresh.verdict, Verdict::Proved);
-    assert_eq!(fresh.freshness, Freshness::Current);
-
-    let mut store = VerifyStore::new();
-    let generation = store.mark_stale("/ws/p.muro");
-    let report = parse(&muro_doc("failed", &json!([]), &json!([]))).expect("fixture parses");
-    assert!(!store.record_report(report.clone(), generation.saturating_sub(1)));
-    assert!(
-        store.file_report("/ws/p.muro").is_none(),
-        "the stale report was rejected"
-    );
-    assert!(store.record_report(report, generation));
-    assert_eq!(
-        store.file_report("/ws/p.muro").map(|r| r.verdict.clone()),
-        Some(Verdict::Failed)
-    );
 }
 
 #[test]

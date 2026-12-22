@@ -64,6 +64,19 @@ pub struct VerifyContext {
 }
 
 impl VerifyContext {
+    /// Refuse `what`, which runs code the workspace supplies, before the user trusts it.
+    /// Every backend whose checker executes what it checks calls this first
+    /// ([LSP-VERIFY-ERRORS]).
+    ///
+    /// # Errors
+    /// Returns [`VerifyError::UntrustedWorkspace`] in an untrusted workspace.
+    pub fn require_trust(&self, what: &str) -> Result<(), VerifyError> {
+        if self.config.trusted_workspace {
+            return Ok(());
+        }
+        Err(VerifyError::UntrustedWorkspace(what.to_owned()))
+    }
+
     /// Resolve a verifier executable, enforcing Workspace Trust for custom paths.
     ///
     /// # Errors
@@ -79,11 +92,7 @@ impl VerifyContext {
         if let Some(configured) = self.config.tool_paths.get(tool_key) {
             let trimmed = configured.trim();
             if !trimmed.is_empty() {
-                if !self.config.trusted_workspace {
-                    return Err(VerifyError::UntrustedWorkspace(format!(
-                        "custom verifier path for '{tool_key}'"
-                    )));
-                }
+                self.require_trust(&format!("custom verifier path for '{tool_key}'"))?;
                 let path =
                     paths::resolve_normalized(Path::new(trimmed), self.workspace_root.as_deref());
                 if path.is_file() {

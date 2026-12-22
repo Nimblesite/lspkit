@@ -14,7 +14,7 @@ use std::sync::Arc;
 use lspkit_server::verify::wire::{
     UnknownReason, Verdict, VerificationFileReport, VerifyFileParams,
 };
-use lspkit_server::verify::{NoopEvents, VerificationService};
+use lspkit_server::verify::{NoopEvents, VerificationService, VerifyConfig};
 
 const AXIOM: Verdict = Verdict::Unknown {
     reason: UnknownReason::AxiomDependency,
@@ -46,6 +46,10 @@ async fn verify(content: &str) -> VerificationFileReport {
     std::fs::write(&file, content).expect("write lean fixture");
     let svc = VerificationService::with_default_backends(Arc::new(NoopEvents));
     svc.set_workspace_root(Some(tmp.path().to_path_buf()));
+    svc.update_config(VerifyConfig {
+        trusted_workspace: true,
+        ..VerifyConfig::default()
+    });
     let params = VerifyFileParams {
         file_path: file.to_string_lossy().into_owned(),
         verifier_id: Some("lean".to_owned()),

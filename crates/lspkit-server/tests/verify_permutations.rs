@@ -157,15 +157,14 @@ fn stale_failed_and_unknown_badges_never_read_as_current() {
         obligation.freshness = Freshness::Stale;
     }
     let badges: Vec<String> = stale.iter().map(obligation_badge).collect();
+    assert_eq!(badges, ["◌ Code changed since last check"; 2]);
+    let current: Vec<String> = report.obligations.iter().map(obligation_badge).collect();
     assert!(
-        badges
-            .first()
-            .is_some_and(|b| b.starts_with("✗ Failed (stale)")),
-        "{badges:?}"
-    );
-    assert!(
-        badges.get(1).is_some_and(|b| b.contains("(stale)")),
-        "{badges:?}"
+        current
+            .iter()
+            .zip(["✗ Failed", "? Unknown"])
+            .all(|(badge, start)| badge.starts_with(start)),
+        "{current:?}"
     );
     assert!(badges.iter().all(|b| !b.contains("✓")), "{badges:?}");
 }

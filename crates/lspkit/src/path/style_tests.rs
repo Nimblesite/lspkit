@@ -2,7 +2,7 @@
 //! runs the Windows rules too: the public functions only take the Windows
 //! branch on a Windows build, where `tests/path_uri_windows.rs` runs the same table.
 
-use super::{Style, UriError, native_to_uri, uri_to_native};
+use super::{Style, UriError, native_to_uri, plain, uri_to_native};
 
 use super::cases;
 
@@ -106,4 +106,23 @@ fn both_styles_share_one_authority_parser() {
             "{style:?}"
         );
     }
+}
+
+#[test]
+fn a_resolved_path_is_spelt_as_editors_spell_it() {
+    for (resolved, expected) in [
+        (r"\\?\C:\Größe dir\a.fs", Some(r"C:\Größe dir\a.fs")),
+        (r"\\?\UNC\server\share\a.cs", Some(r"\\server\share\a.cs")),
+        (r"C:\repo\a.rs", Some(r"C:\repo\a.rs")),
+        // Win32 would open another file without the prefix.
+        (r"\\?\C:\repo\name.", Some(r"\\?\C:\repo\name.")),
+        (r"\\?\Volume{0}\a.rs", None),
+    ] {
+        assert_eq!(
+            plain(resolved, Style::Windows).as_deref(),
+            expected,
+            "{resolved}"
+        );
+    }
+    assert_eq!(plain("/repo/a.rs", Style::Unix), None, "already plain");
 }

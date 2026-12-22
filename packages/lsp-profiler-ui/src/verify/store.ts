@@ -226,14 +226,15 @@ function retireSource(report: VerificationWorkspaceReport, path: string): Verifi
     return report;
   }
   const rows = files.flatMap((file) => file.obligations);
-  const current = rows.filter((row) => row.freshness.kind === "Current");
+  const count = (kind: Verdict["kind"]): number => rows.filter((row) => row.verdict.kind === kind).length;
   return {
     ...report,
     files,
     freshness: { kind: "Stale" },
-    proved_count: current.filter((row) => obligationBadge(row).glyph === "✓").length,
-    failed_count: current.filter((row) => row.verdict.kind === "Failed").length,
-    unknown_count: current.filter((row) => row.verdict.kind === "Unknown").length,
+    // Counted as the server does: a failure stands until a check says otherwise.
+    proved_count: rows.filter((row) => isEffectiveProved(row.verdict, row.freshness)).length,
+    failed_count: count("Failed"),
+    unknown_count: count("Unknown"),
     stale_count: rows.filter((row) => row.freshness.kind === "Stale").length,
   };
 }

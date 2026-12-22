@@ -96,6 +96,28 @@ async fn workspace_runs_and_edits_push_only_real_changes() {
         svc.file_report(Path::new(first)).map(|r| r.freshness),
         Some(Freshness::Stale)
     );
+
+    let before = pushes(&events);
+    let edited = books.iter().map(std::path::PathBuf::as_path);
+    let newest = svc.on_documents_changed(edited.clone());
+    assert_eq!(
+        pushes(&events) - before,
+        1,
+        "one push for a whole batch of edits"
+    );
+    assert_eq!(
+        svc.workspace_report().stale_count,
+        i64::try_from(BOOKS).expect("count")
+    );
+    assert_eq!(svc.workspace_report().proved_count, 0);
+    assert!(newest > 1, "the most edited book's generation: {newest}");
+    let _ = svc.on_documents_changed(edited);
+    let _ = svc.on_documents_changed([]);
+    assert_eq!(
+        pushes(&events) - before,
+        1,
+        "a repeat and an empty batch push nothing"
+    );
 }
 
 fn single(book: &Path) -> VerifyFileParams {

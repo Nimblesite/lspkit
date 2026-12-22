@@ -185,6 +185,10 @@ suite("code-first explorer [LSP-VERIFY-GENERIC]", () => {
     assert.equal(store.statusText.value, undefined);
     store.applyReport({ ...initial, generation: 4 });
     assert.equal(store.statusText.value, "1 proved");
+    store.applyReport({ ...report(first, failed), generation: 5, proved_count: 1, failed_count: 1 });
+    store.markFileStale(source);
+    assert.equal(store.statusText.value, "1 failed", "a failure stands until a check says otherwise");
+    assert.equal(store.workspaceReport.value?.stale_count, 2);
   });
 });
 

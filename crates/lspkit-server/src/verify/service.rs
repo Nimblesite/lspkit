@@ -102,18 +102,26 @@ impl VerificationService {
     /// Immediately retire a document's freshness to `Stale` on edit (`didChange`).
     /// Returns the new monotonic document generation.
     pub fn on_document_changed(&self, file_path: &Path) -> u64 {
-        let normalized = paths::normalize_string(file_path);
+        self.on_documents_changed([file_path])
+    }
+
+    /// Retire several documents at once, pushing one report for all of them. Returns the
+    /// newest document generation.
+    pub fn on_documents_changed<'a>(&self, files: impl IntoIterator<Item = &'a Path>) -> u64 {
         // Only a report turning stale changes what the UI shows: repeat keystrokes and
         // untracked files push nothing.
-        let (next_gen, snapshot) = self.with_store(|guard| {
-            let turns_stale = guard
-                .file_report(&normalized)
-                .is_some_and(|report| report.freshness != Freshness::Stale);
-            let next_gen = guard.mark_stale(&normalized);
-            (next_gen, turns_stale.then(|| guard.workspace_report()))
+        let normalized: Vec<String> = files.into_iter().map(paths::normalize_string).collect();
+        let (newest, snapshot) = self.with_store(|guard| {
+            let turns_stale = normalized.iter().any(|file| {
+                let report = guard.file_report(file);
+                report.is_some_and(|report| report.freshness != Freshness::Stale)
+            });
+            let generations = normalized.iter().map(|file| guard.mark_stale(file));
+            let newest = generations.max().unwrap_or(0);
+            (newest, turns_stale.then(|| guard.workspace_report()))
         });
         self.push(snapshot);
-        next_gen
+        newest
     }
 
     /// Evict per-URI state on `didClose` ([LSP-VERIFY-LIFETIMES]).

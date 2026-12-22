@@ -9,7 +9,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use lspkit_server::verify::process::{OUTPUT_LIMIT_BYTES, run_command_bounded};
+use lspkit_server::verify::process::{CheckTarget, OUTPUT_LIMIT_BYTES, run_command_bounded};
 
 /// Shell script that backgrounds a long `sleep` grandchild and records its pid.
 fn spawn_grandchild_script(pid_file: &Path, then: &str) -> Vec<String> {
@@ -137,8 +137,6 @@ async fn output_at_the_cap_is_kept_whole() {
 fn unsaved_buffers_go_to_private_sanitized_scratch_files() {
     use std::os::unix::fs::PermissionsExt;
 
-    use lspkit_server::verify::process::CheckTarget;
-
     let original = Path::new("/ws/my book$(rm -rf).muro");
     let target = CheckTarget::prepare(original, Some("secret := 1\n"), "muro").expect("scratch");
     let path = match &target {
@@ -164,4 +162,29 @@ fn unsaved_buffers_go_to_private_sanitized_scratch_files() {
     assert!(!path.exists(), "scratch removed on drop");
     let disk = CheckTarget::prepare(original, None, "muro").expect("disk");
     assert!(matches!(disk, CheckTarget::Disk(ref p) if p == original));
+}
+
+#[test]
+fn checks_that_start_together_never_share_or_lose_a_scratch_file() {
+    let checks: Vec<_> = (0..64)
+        .map(|check| {
+            std::thread::spawn(move || {
+                let text = format!("unsaved {check}");
+                let target = CheckTarget::prepare(Path::new("Same.lean"), Some(&text), "lean")
+                    .expect("a scratch file of its own");
+                let read = std::fs::read_to_string(target.path_string()).expect("readable");
+                (target.path_string(), read == text, target)
+            })
+        })
+        .collect();
+    let held: Vec<_> = checks
+        .into_iter()
+        .map(|check| check.join().expect("finished"))
+        .collect();
+    let names: std::collections::BTreeSet<_> = held.iter().map(|(name, ..)| name).collect();
+    assert_eq!(names.len(), 64, "every check holds its own file");
+    assert!(held.iter().all(|(_, intact, _)| *intact));
+    let names: Vec<String> = held.iter().map(|(name, ..)| name.clone()).collect();
+    drop(held);
+    assert!(names.iter().all(|name| !Path::new(name).exists()));
 }

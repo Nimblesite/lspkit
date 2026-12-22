@@ -52,13 +52,25 @@ pub fn find_ancestor(start: &Path, relative: impl AsRef<Path>) -> Option<PathBuf
         .find(|candidate| candidate.is_file())
 }
 
-/// The canonical spelling of an existing path, with every link resolved.
-/// [PATH-CENTRAL]
+/// The canonical spelling of an existing path, with every link resolved. On Windows it is
+/// the plain spelling editors use, `\\?\` only where the file needs it, so a path the
+/// host reports is the path the editor opens. [PATH-CENTRAL] [URI-WINDOWS]
 ///
 /// # Errors
 /// Returns the I/O error when the path does not exist or cannot be resolved.
 pub fn canonical(path: &Path) -> std::io::Result<PathBuf> {
-    std::fs::canonicalize(path)
+    let resolved = std::fs::canonicalize(path)?;
+    let plain = resolved.to_str().and_then(|text| plain(text, NATIVE));
+    Ok(plain.map_or(resolved, PathBuf::from))
+}
+
+/// `path` without an extended-length prefix it can do without; `None` when it is already
+/// plain or names no file `style` can spell.
+fn plain(path: &str, style: Style) -> Option<String> {
+    match style {
+        Style::Unix => None,
+        Style::Windows => WindowsPath::from_native(path).map(|parsed| parsed.native()),
+    }
 }
 
 /// [`canonical`], keeping the original spelling of a path that cannot be

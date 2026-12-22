@@ -21,7 +21,6 @@ use lspkit_server::verify::lsp::{
 };
 use lspkit_server::verify::paths;
 use lspkit_server::verify::process::run_command_bounded;
-use lspkit_server::verify::state::{DocVerifyState, apply_result, mark_stale_on_edit};
 use lspkit_server::verify::wire::{
     CodeBridgeLink, DetectToolsParams, Freshness, GenerateTestsParams, ObligationKind, SourceRange,
     TargetLanguage, UnknownReason, Verdict, VerificationObligation, VerificationWorkspaceReport,
@@ -300,6 +299,10 @@ async fn real_lean4_e2e_verifies_proved_sorry_axiom_failed_and_stale_retirement(
     let sink: Arc<dyn VerifyEvents> = cloned;
     let svc = VerificationService::with_default_backends(sink);
     svc.set_workspace_root(Some(tmp.path().to_path_buf()));
+    svc.update_config(VerifyConfig {
+        trusted_workspace: true,
+        ..VerifyConfig::default()
+    });
 
     let cases = [
         ("theorem ok_add : 1 + 1 = 2 := rfl\n", Verdict::Proved),
@@ -482,19 +485,13 @@ async fn dispatch_untrusted_workspace_tool_missing_and_lifecycle_eviction() {
         .await;
     assert_eq!(detected.active_verifiers.len(), 0);
 
-    let cur = DocVerifyState {
-        generation: 5,
-        verdict: Verdict::Proved,
-        freshness: Freshness::Current,
-    };
+    let verified = svc.tracked_document_count();
+    assert_eq!(svc.on_document_changed(Path::new("/ws/a.lean")), 0);
     assert_eq!(
-        apply_result(&cur, 4, Verdict::Failed, Freshness::Current),
-        cur
+        svc.tracked_document_count(),
+        verified,
+        "an edit alone stores nothing"
     );
-    assert_eq!(mark_stale_on_edit(&cur, 6).freshness, Freshness::Stale);
-
-    let _ = svc.on_document_changed(Path::new("/ws/a.lean"));
-    assert_eq!(svc.tracked_document_count(), 1);
     svc.clear();
     assert_eq!(svc.tracked_document_count(), 0);
     drop(svc);

@@ -17,8 +17,8 @@ Proves:
    is `proved`.
 3. Separation of `Verdict` and `Freshness`: `stale` and `running` verdicts are
    never effectively proved (`isEffectiveProved v f = true ↔ v = .proved ∧ f = .current`).
-4. Monotonic generation guard and immediate staleness on edit (`applyResult`,
-   `markStaleOnEdit`).
+4. A late result is accepted exactly when its document was neither edited nor forgotten since
+   the run began (`accepted_iff_not_superseded`), and edits alone store nothing.
 -/
 
 namespace LspVerify.VerificationState
@@ -285,54 +285,77 @@ theorem effective_proved_iff (v : Verdict) (f : Freshness) :
     isEffectiveProved v f = true ↔ v = .proved ∧ f = .current := by
   cases v <;> cases f <;> simp [isEffectiveProved]
 
-/-- Per-document tracked verification state with monotonic generation. -/
-structure DocVerifyState where
-  generation : Nat
-  verdict : Verdict
-  freshness : Freshness
+/-- What can happen to one document while a run of it is in flight. `other` is any change to
+another document: it only moves the store's shared clock. -/
+inductive DocEvent where
+  | begin
+  | edit
+  | forget
+  | other
   deriving DecidableEq, Repr
 
-/-- Apply a verification result only when its generation is not older than current state. -/
-def applyResult
-    (cur : DocVerifyState)
-    (resGen : Nat)
-    (nextVerdict : Verdict)
-    (nextFreshness : Freshness) : DocVerifyState :=
-  if resGen < cur.generation then
-    cur
-  else
-    { generation := resGen, verdict := nextVerdict, freshness := nextFreshness }
+/-- One document in `VerifyStore`: the store's clock and the document's generation, if tracked. -/
+structure DocClock where
+  clock : Nat
+  entry : Option Nat
+  deriving DecidableEq, Repr
 
-theorem applyResult_ignores_stale_generation
-    (cur : DocVerifyState) (resGen : Nat) (v : Verdict) (f : Freshness)
-    (h : resGen < cur.generation) :
-    applyResult cur resGen v f = cur := by
-  unfold applyResult
-  simp [h]
+/-- `VerifyStore::{begin_run, mark_stale, forget_document}`. -/
+def DocClock.step (s : DocClock) : DocEvent → DocClock
+  | .begin => match s.entry with
+    | some _ => s
+    | none => { clock := s.clock + 1, entry := some (s.clock + 1) }
+  | .edit => match s.entry with
+    | some _ => { clock := s.clock + 1, entry := some (s.clock + 1) }
+    | none => s
+  | .forget => { clock := s.clock + 1, entry := none }
+  | .other => { clock := s.clock + 1, entry := s.entry }
 
-theorem applyResult_monotone_generation
-    (cur : DocVerifyState) (resGen : Nat) (v : Verdict) (f : Freshness) :
-    cur.generation ≤ (applyResult cur resGen v f).generation := by
-  unfold applyResult
-  split
-  · exact Nat.le_refl _
-  · dsimp; omega
+/-- `VerifyStore::record_report`: a result counts only for the generation its run began with. -/
+def DocClock.accepts (s : DocClock) (run : Nat) : Bool := s.entry == some run
 
-/-- Immediately retire freshness to `stale` when an edit advances the document generation. -/
-def markStaleOnEdit (cur : DocVerifyState) (nextGen : Nat) : DocVerifyState :=
-  { generation := max cur.generation nextGen
-  , verdict := cur.verdict
-  , freshness := .stale }
+/-- An edited or forgotten document no longer matches what the run read. -/
+def DocEvent.supersedes (e : DocEvent) : Bool := e == .edit || e == .forget
 
-theorem markStaleOnEdit_retires_proved (cur : DocVerifyState) (nextGen : Nat) :
-    isEffectiveProved (markStaleOnEdit cur nextGen).verdict
-      (markStaleOnEdit cur nextGen).freshness = false := by
-  exact stale_never_effectively_proved cur.verdict
+/-- No generation is ever handed out twice, so a retired run stays retired. -/
+theorem retired_stays_retired (events : List DocEvent) (s : DocClock) (run : Nat)
+    (past : run ≤ s.clock) (gone : s.entry ≠ some run) :
+    (events.foldl DocClock.step s).accepts run = false := by
+  induction events generalizing s with
+  | nil => simpa [DocClock.accepts] using gone
+  | cons e rest ih =>
+    apply ih
+    · cases e <;> cases h : s.entry <;> simp [DocClock.step, h] <;> omega
+    · cases e <;> cases h : s.entry <;> simp_all [DocClock.step] <;> omega
 
-theorem markStaleOnEdit_monotone_generation (cur : DocVerifyState) (nextGen : Nat) :
-    cur.generation ≤ (markStaleOnEdit cur nextGen).generation := by
-  simp [markStaleOnEdit, Nat.le_max_left]
+/-- A result is accepted exactly when the document was neither edited nor forgotten since its
+run began, whatever else happened: no old proof comes back and no good result is lost. -/
+theorem accepted_iff_not_superseded (events : List DocEvent) (s : DocClock) (run : Nat)
+    (past : run ≤ s.clock) (began : s.entry = some run) :
+    (events.foldl DocClock.step s).accepts run = !(events.any DocEvent.supersedes) := by
+  induction events generalizing s with
+  | nil => simp [DocClock.accepts, began]
+  | cons e rest ih =>
+    cases e with
+    | begin => simpa [DocClock.step, began, DocEvent.supersedes] using ih s past began
+    | other =>
+      simpa [DocEvent.supersedes] using
+        ih (s.step .other) (by simp [DocClock.step]; omega) (by simp [DocClock.step, began])
+    | edit =>
+      simpa [DocEvent.supersedes] using
+        retired_stays_retired rest (s.step .edit) run
+          (by simp [DocClock.step, began]; omega) (by simp [DocClock.step, began]; omega)
+    | forget =>
+      simpa [DocEvent.supersedes] using
+        retired_stays_retired rest (s.step .forget) run
+          (by simp [DocClock.step]; omega) (by simp [DocClock.step])
 
+/-- Editing a document nobody verified stores nothing, however often it is edited. -/
+theorem edits_alone_track_nothing (n : Nat) (s : DocClock) (h : s.entry = none) :
+    (List.replicate n DocEvent.edit).foldl DocClock.step s = s := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simpa [List.replicate_succ, DocClock.step, h] using ih
 
 /-- [LSP-VERIFY-GENERIC] Each occurrence enters exactly one branch, including repeats. -/
 theorem explorer_partition (rows : List α) (linked : α → Bool) :

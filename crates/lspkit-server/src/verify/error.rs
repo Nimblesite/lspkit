@@ -36,7 +36,7 @@ pub enum VerifyError {
         /// Timeout duration in seconds.
         timeout_secs: u64,
     },
-    /// A custom binary path or a file write blocked in an untrusted workspace.
+    /// A custom binary path, a file write or a checker that runs the file it checks, blocked in an untrusted workspace.
     #[error("{0} is blocked in an untrusted workspace")]
     UntrustedWorkspace(String),
     /// Malformed command parameters.

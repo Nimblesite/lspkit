@@ -9,6 +9,7 @@ emit the canonical JSON table verified by `crates/lspkit-server` in CI:
 - All unordered multisets up to size 3 over all 9 `Verdict` values (220 cases).
 - All unordered multisets up to size 3 over all 3 `Freshness` values (20 cases).
 - All 27 `(Verdict, Freshness)` pairs for `isEffectiveProved`.
+- All 341 sequences of up to 4 `DocEvent`s after a run begins, and whether its result counts.
 -/
 
 open LspVerify.VerificationState
@@ -100,6 +101,20 @@ private def effectiveRows : List String :=
         ++ ",\"freshness\":" ++ freshnessToJson f
         ++ ",\"effective_proved\":" ++ boolToJson (isEffectiveProved v f) ++ "}"
 
+private def allEvents : List (DocEvent × String) :=
+  [(.begin, "begin"), (.edit, "edit"), (.forget, "forget"), (.other, "other")]
+
+private def sequencesOf : Nat → List (List (DocEvent × String))
+  | 0 => [[]]
+  | n + 1 => allEvents.flatMap fun e => (sequencesOf n).map (e :: ·)
+
+private def lateResultRows : List String :=
+  ((List.range 5).flatMap sequencesOf).map fun events =>
+    let began := DocClock.step { clock := 0, entry := none } .begin
+    let out := ((events.map (·.1)).foldl DocClock.step began).accepts began.clock
+    let names := events.map fun e => "\"" ++ e.2 ++ "\""
+    "    {\"events\":[" ++ joinComma names ++ "],\"accepted\":" ++ boolToJson out ++ "}"
+
 def main : IO Unit := do
   let doc :=
     "{\n"
@@ -114,6 +129,9 @@ def main : IO Unit := do
       ++ "  ],\n"
       ++ "  \"effective_proved\": [\n"
       ++ String.intercalate ",\n" effectiveRows ++ "\n"
+      ++ "  ],\n"
+      ++ "  \"late_results\": [\n"
+      ++ String.intercalate ",\n" lateResultRows ++ "\n"
       ++ "  ]\n"
       ++ "}\n"
   IO.print doc

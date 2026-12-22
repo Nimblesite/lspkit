@@ -88,8 +88,8 @@ Aggregation over a list of verdicts is a commutative, associative, idempotent se
 | `Running` | Verification is currently executing for this document generation |
 | `Stale` | Document was edited (or configuration changed) since the last result; previous verdict is retired immediately |
 
-- Editing a document immediately advances its generation and sets `freshness = Stale` (`mark_stale_on_edit`).
-- A late result with `res_gen < cur_gen` is discarded (`apply_result`), so cancelled or superseded runs can never overwrite newer state or restore an old `Proved` badge.
+- A run takes its document's generation when it begins (`VerifyStore::begin_run`). Editing a verified document immediately advances its generation and sets `freshness = Stale` (`mark_stale`); editing one nobody verified stores nothing.
+- Generations come from one store-wide clock and are never handed out twice. A late result is accepted exactly when its document was neither edited nor forgotten since the run began (`record_report`), so a superseded run can never overwrite newer state or restore an old `Proved` badge. A superseded result with nothing newer to show is returned `Stale`.
 - `lspVerify/stateChanged` pushes the workspace report only on a real change. A single-file verify of a tracked document pushes ⟳ `Running` when it starts and its outcome when it ends: the new report, or `Stale` after a failed run. A workspace run pushes once at its end, not per file. An edit pushes only when a tracked report turns `Stale`: repeat keystrokes and untracked files push nothing.
 - `is_effective_proved(verdict, freshness)` is `true` if and only if `verdict == Verdict::Proved && freshness == Freshness::Current`.
 
@@ -100,13 +100,14 @@ Aggregation over a list of verdicts is a commutative, associative, idempotent se
 1. `classify_hole_never_proved`, `classify_axiom_dep_never_proved`, `classify_axiom_decl_never_proved`, `classify_outOfFuel_is_unknown`.
 2. `combineVerdict_comm`, `combineVerdict_assoc`, `aggregateVerdicts_empty_not_proved`, `aggregateVerdicts_failed_if_any_failed`, `aggregateVerdicts_unknown_prevents_proved`, `aggregateVerdicts_proved_iff_all_proved`.
 3. `stale_never_effectively_proved`, `running_never_effectively_proved`, `effective_proved_iff`.
-4. `applyResult_ignores_stale_generation`, `applyResult_monotone_generation`, `markStaleOnEdit_retires_proved`, `markStaleOnEdit_monotone_generation`.
+4. `accepted_iff_not_superseded`, `retired_stays_retired`, `edits_alone_track_nothing` over `DocClock`, the model of `VerifyStore`.
 
 `proofs/VerificationStateTable.lean` emits `docs/models/verification-state-conformance.json` directly from Lean containing:
 - All **32** `classifyObligation` (`Bool^5`) truth-table rows.
 - All **220** unordered multisets of size 0..=3 across all 9 `Verdict` values (`aggregateVerdicts`).
 - All **20** unordered multisets of size 0..=3 across all 3 `Freshness` values (`aggregateFreshness`).
 - All **27** `(Verdict, Freshness)` pairs (`isEffectiveProved`).
+- All **341** sequences of up to 4 document events after a run begins (`DocClock.accepts`), replayed on the shipped `VerifyStore`.
 
 A Rust conformance test in `crates/lspkit-server/src/verify` loads `docs/models/verification-state-conformance.json` and verifies 100% agreement on every row (plus every permutation of each multiset up to size 3), failing CI on any drift between Lean and Rust.
 
@@ -139,7 +140,7 @@ Hosts expose every operation via `workspace/executeCommand` under `<prefix>.lspV
 | `-32012` | `TOOL_MISSING` | Required binary absent (includes exact install hint) |
 | `-32013` | `CAPABILITY_UNSUPPORTED` | Operation not advertised by this backend's capabilities |
 | `-32014` | `TIMEOUT` | Verifier exceeded configured timeout and was terminated |
-| `-32015` | `UNTRUSTED_WORKSPACE` | Custom binary path or generated-test write refused in an untrusted workspace |
+| `-32015` | `UNTRUSTED_WORKSPACE` | Custom binary path, generated-test write, or a checker that runs the file it checks (Lean) refused in an untrusted workspace |
 | `-32602` | `INVALID_PARAMS` | Malformed command parameters |
 | `-32800` | `REQUEST_CANCELLED` | Request cancelled via `$/cancelRequest` |
 
@@ -181,6 +182,7 @@ Pinned and verified against **Muro `v0.28.23`** ([GitHub release](https://github
 
 ### [LSP-VERIFY-ADAPTER-LEAN] Lean 4 batch adapter
 
+- **Trust:** elaborating a file runs its `#eval`s and macros, so an untrusted workspace never starts Lean (`UNTRUSTED_WORKSPACE`, `VerifyContext::require_trust`).
 - **Discovery:** Configured path (used as given) → `PATH` (`lean`, `lake`) → `~/.elan/bin/lean`. Without a configured path, `ELAN_TOOLCHAIN` or a `lean-toolchain` file, the newest installed elan toolchain runs: stable releases before nightlies, versions compared numerically (`v4.19.0` beats `v4.9.0`).
 - **Batch checking (`lean --json <file.lean>`):** Parses Lean's structured JSON diagnostics, extracts top-level `theorem`/`lemma`/`def`/`axiom` declarations, and runs a strict soundness audit:
   - Any error diagnostic → `Verdict::Failed` (or `Unknown { reason: OutOfFuel }` on heartbeat/recursion-depth exhaustion).

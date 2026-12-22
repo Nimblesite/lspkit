@@ -167,43 +167,11 @@ pub fn is_effective_proved(verdict: &Verdict, freshness: &Freshness) -> bool {
     *verdict == Verdict::Proved && *freshness == Freshness::Current
 }
 
-/// Per-document verification state mirrored by `LspVerify.VerificationState.DocVerifyState`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct DocVerifyState {
-    /// Monotonic document generation.
-    pub generation: u64,
-    /// Soundness-first verdict.
-    pub verdict: Verdict,
-    /// Lifecycle freshness.
-    pub freshness: Freshness,
-}
-
-/// Apply a verification result only when `res_gen >= cur.generation`.
-#[must_use]
-pub fn apply_result(
-    cur: &DocVerifyState,
-    res_gen: u64,
-    next_verdict: Verdict,
-    next_freshness: Freshness,
-) -> DocVerifyState {
-    if res_gen < cur.generation {
-        cur.clone()
-    } else {
-        DocVerifyState {
-            generation: res_gen,
-            verdict: next_verdict,
-            freshness: next_freshness,
-        }
-    }
-}
-
-/// Immediately retire freshness to `Stale` when an edit advances the generation.
-#[must_use]
-pub fn mark_stale_on_edit(cur: &DocVerifyState, next_gen: u64) -> DocVerifyState {
-    DocVerifyState {
-        generation: cur.generation.max(next_gen),
-        verdict: cur.verdict.clone(),
-        freshness: Freshness::Stale,
+/// Give `report` and every obligation in it the same `freshness`.
+pub(crate) fn refresh(report: &mut VerificationFileReport, freshness: &Freshness) {
+    report.freshness = freshness.clone();
+    for obligation in &mut report.obligations {
+        obligation.freshness = freshness.clone();
     }
 }
 
@@ -227,61 +195,64 @@ impl VerifyStore {
         Self::default()
     }
 
-    /// Current generation for `file_path` (0 when unseen).
-    #[must_use]
-    pub fn generation_of(&self, file_path: &str) -> u64 {
-        self.generations.get(file_path).copied().unwrap_or(0)
+    /// The next generation. Drawn from the one workspace clock, so none is ever handed out
+    /// twice, even for a document that was forgotten and verified again.
+    const fn advance(&mut self) -> u64 {
+        self.workspace_generation = self.workspace_generation.saturating_add(1);
+        self.workspace_generation
     }
 
-    /// Mark an existing tracked report stale without allocating a new map entry
-    /// when `file_path` was never stored ([LSP-VERIFY-LIFETIMES]).
-    pub fn mark_stale_if_tracked(&mut self, file_path: &str) {
-        if self.reports.contains_key(file_path) {
-            let _ = self.mark_stale(file_path);
+    /// Start a run of `file_path`: track it, show any stored report as `Running`, and return
+    /// the generation the run's result must be recorded with.
+    pub fn begin_run(&mut self, file_path: &str) -> u64 {
+        self.set_freshness(file_path, &Freshness::Running);
+        if let Some(generation) = self.generations.get(file_path) {
+            return *generation;
         }
+        let generation = self.advance();
+        let _ = self.generations.insert(file_path.to_owned(), generation);
+        generation
     }
 
-    /// Advance a document's generation and immediately mark any stored report `Stale`.
-    pub fn mark_stale(&mut self, file_path: &str) -> u64 {
-        let next = self.generation_of(file_path).saturating_add(1);
+    /// Advance a tracked document's generation and mark its report `Stale`. A document nobody
+    /// verified stores nothing and returns `None` ([LSP-VERIFY-LIFETIMES]).
+    pub fn mark_stale(&mut self, file_path: &str) -> Option<u64> {
+        if !self.generations.contains_key(file_path) {
+            return None;
+        }
+        let next = self.advance();
         let _ = self.generations.insert(file_path.to_owned(), next);
         if let Some(report) = self.reports.get_mut(file_path) {
             report.generation = i64::try_from(next).unwrap_or(i64::MAX);
-            report.freshness = Freshness::Stale;
-            for obligation in &mut report.obligations {
-                obligation.freshness = Freshness::Stale;
-            }
         }
-        self.workspace_generation = self.workspace_generation.saturating_add(1);
-        next
+        self.set_freshness(file_path, &Freshness::Stale);
+        Some(next)
     }
 
-    /// Mark an existing file report as `Running` for `generation`.
-    pub fn mark_running(&mut self, file_path: &str, generation: u64) {
-        let current = self.generation_of(file_path);
-        if generation >= current
-            && let Some(report) = self.reports.get_mut(file_path)
-        {
-            report.freshness = Freshness::Running;
-            for obligation in &mut report.obligations {
-                obligation.freshness = Freshness::Running;
-            }
+    /// Show a stored report as `Stale` after a run of it failed. The document did not change,
+    /// so another run of it still counts.
+    pub fn fail_run(&mut self, file_path: &str) {
+        self.set_freshness(file_path, &Freshness::Stale);
+        let _ = self.advance();
+    }
+
+    /// Show a stored report, and every obligation in it, with `freshness`.
+    fn set_freshness(&mut self, file_path: &str, freshness: &Freshness) {
+        if let Some(report) = self.reports.get_mut(file_path) {
+            refresh(report, freshness);
         }
     }
 
-    /// Record a completed file report iff its `generation` is not older than the
-    /// current generation for `report.file_path`. Returns `true` when accepted.
+    /// Record a finished run's report iff its document was neither edited nor forgotten since
+    /// the run began: `accepted_iff_not_superseded` in `proofs/VerificationState.lean`.
+    /// Returns `true` when accepted.
     pub fn record_report(&mut self, mut report: VerificationFileReport, generation: u64) -> bool {
-        let current = self.generation_of(&report.file_path);
-        if generation < current {
+        if self.generations.get(&report.file_path) != Some(&generation) {
             return false;
         }
-        let _ = self
-            .generations
-            .insert(report.file_path.clone(), generation);
         report.generation = i64::try_from(generation).unwrap_or(i64::MAX);
         drop(self.reports.insert(report.file_path.clone(), report));
-        self.workspace_generation = self.workspace_generation.saturating_add(1);
+        let _ = self.advance();
         true
     }
 
@@ -289,14 +260,14 @@ impl VerifyStore {
     pub fn forget_document(&mut self, file_path: &str) {
         let _ = self.generations.remove(file_path);
         drop(self.reports.remove(file_path));
-        self.workspace_generation = self.workspace_generation.saturating_add(1);
+        let _ = self.advance();
     }
 
     /// Drop every retained report and generation (e.g. solution switch or teardown).
     pub fn clear(&mut self) {
         self.generations.clear();
         self.reports.clear();
-        self.workspace_generation = self.workspace_generation.saturating_add(1);
+        let _ = self.advance();
     }
 
     /// Number of tracked documents currently stored (for lifecycle assertions).

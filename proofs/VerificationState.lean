@@ -376,6 +376,60 @@ theorem only_proved_definitions_are_unlisted (definition : Bool) (v : Verdict) :
     listed definition v = false ↔ definition = true ∧ v = .proved := by
   cases definition <;> simp [listed]
 
+/-- A report's verdict and rows once a failure is always listed. Mirrors
+    `current_file_report` in `adapters/mod.rs` ([LSP-VERIFY-GENERIC-FAILED]). -/
+def withFailure (file : Verdict) (rows : List Verdict) : List Verdict :=
+  if file = .failed ∧ .failed ∉ rows then rows ++ [.failed] else rows
+
+theorem failed_file_lists_a_failure (rows : List Verdict) :
+    .failed ∈ withFailure .failed rows := by
+  by_cases h : Verdict.failed ∈ rows <;> simp [withFailure, h]
+
+theorem no_failure_is_invented (file : Verdict) (rows : List Verdict) (h : file ≠ .failed) :
+    withFailure file rows = rows := by
+  simp [withFailure, h]
+
+/-- The rows of a file's own check left once a project's rows at the same place each
+    account for one equal row. Mirrors `drop_repeats` in `state.rs`
+    ([LSP-VERIFY-GENERIC-ONCE]). -/
+def dropRepeats [DecidableEq α] : List α → List α → List α
+  | [], _ => []
+  | row :: rest, said =>
+    if row ∈ said then dropRepeats rest (said.erase row) else row :: dropRepeats rest said
+
+theorem repeats_lose_nothing [DecidableEq α] (own said : List α) (row : α) (h : row ∈ own) :
+    row ∈ dropRepeats own said ∨ row ∈ said := by
+  induction own generalizing said with
+  | nil => contradiction
+  | cons head tail ih =>
+    by_cases hs : head ∈ said
+    · rcases List.mem_cons.mp h with rfl | ht
+      · exact Or.inr hs
+      · rcases ih (said.erase head) ht with hd | he
+        · exact Or.inl (by simpa [dropRepeats, hs] using hd)
+        · exact Or.inr (List.mem_of_mem_erase he)
+    · rcases List.mem_cons.mp h with rfl | ht
+      · exact Or.inl (by simp [dropRepeats, hs])
+      · rcases ih said ht with hd | he
+        · exact Or.inl (by simp [dropRepeats, hs, hd])
+        · exact Or.inr he
+
+/-- Every promise is still counted: a repeat goes only against a row that stands for it. -/
+theorem repeats_keep_the_count [DecidableEq α] (own said : List α) :
+    own.length ≤ (dropRepeats own said).length + said.length := by
+  induction own generalizing said with
+  | nil => simp
+  | cons head tail ih =>
+    by_cases hs : head ∈ said
+    · have shorter := List.length_erase_of_mem hs
+      have some := List.length_pos_of_mem hs
+      have rest := ih (said.erase head)
+      simp only [dropRepeats, hs, if_true, List.length_cons]
+      omega
+    · have rest := ih said
+      simp only [dropRepeats, hs, if_false, List.length_cons]
+      omega
+
 /-- Only a current proof with an intact link can give the source a green badge. -/
 def sourceCheck (v : Verdict) (f : Freshness) (linked drifted matchesRevision : Bool) : Bool :=
   isEffectiveProved v f && linked && !drifted && matchesRevision

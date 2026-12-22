@@ -54,6 +54,14 @@ The UI exists to let people easily add formal guarantees and proofs to their cod
 - A definition that merely checks is not a guarantee and is never listed or counted as proved, whatever the system calls it (`def`, `run`, `spec`). One that fails, has a hole or rests on an axiom is listed. The file's verdict covers every declaration.
 - A proof with no code link names its project beside its system, so equal statements in two projects stay apart.
 
+### [LSP-VERIFY-GENERIC-FAILED] A failure is never hidden
+
+A failed file always lists a failed row. When the verifier names no declaration, because the text cannot be read, the row bears the file's name, the first error's message and its place. A failed declaration without a reason of its own takes the first error's message.
+
+### [LSP-VERIFY-GENERIC-ONCE] A promise is counted once
+
+When a project's check and the check of one of its proof files agree on a row (same file, line, verdict and freshness), the workspace report keeps the project's row, which may link to code. Rows that disagree are all kept.
+
 ### [LSP-VERIFY-PATHS] Paths and file URIs
 
 Every path normalization, comparison, extension check, and `file://` URI conversion in `crates/lspkit-server/src/verify` goes through `lspkit::path`. `packages/lsp-profiler-ui/src/paths.ts` owns all UI path comparison and keying without importing `vscode`, so its unit tests run under plain Mocha.
@@ -196,6 +204,10 @@ Pinned and verified against **Muro `v0.28.23`** ([GitHub release](https://github
   - Any `axiom` declaration → `Verdict::Unknown { reason: AxiomDependency }`.
   - Only clean, kernel-accepted declarations with zero holes and zero custom axioms yield `Verdict::Proved`.
 - **No home-grown infoview in v1:** Users needing interactive tactic goal panes pair this with `vscode-lean4`; `lspkit_server::verify` provides batch checking, soundness audits, Proof Explorer, badges, and CodeLens.
+
+#### [LSP-VERIFY-ADAPTER-LEAN-LAKE] Files of a Lake project
+
+A file with a `lakefile.toml` or `lakefile.lean` in or above its folder may import the project's modules. The `lake` beside the resolved `lean` checks it from the project's folder (`lake --quiet lean <file> -- --json`), which builds what it imports first. A module or lakefile that does not build fails the file with that error. Any other file is checked by `lean` alone.
 
 #### [LSP-VERIFY-ADAPTER-LEAN-AXIOMS] Axiom audit
 

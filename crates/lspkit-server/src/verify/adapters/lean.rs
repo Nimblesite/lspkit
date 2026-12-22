@@ -6,7 +6,7 @@ use std::path::Path;
 use async_trait::async_trait;
 use serde::Deserialize;
 
-use crate::verify::adapters::elan::resolve_lean_invocation;
+use crate::verify::adapters::elan::{LeanCommand, lean_command, resolve_lean_invocation};
 use crate::verify::adapters::lean_audit::{
     AxiomAudit, audited_source, namespaces_by_line, qualified_name, split_audit,
 };
@@ -101,18 +101,18 @@ impl VerifierBackend for LeanBackend {
         };
         let check_file = CheckTarget::prepare(&target, Some(&lean_audit_source(&source)), "lean")?;
         let timeout = ctx.effective_timeout_secs(params.timeout_secs);
-        let args = vec!["--json".to_owned(), check_file.path_string()];
-        let cwd = target.parent().or(ctx.workspace_root.as_deref());
         let (bin, toolchain) = resolve_lean_invocation(
             resolved_bin,
             &target,
             ctx.workspace_root.as_deref(),
             configured,
         );
+        let LeanCommand { program, args, cwd } =
+            lean_command(bin, &target, &check_file.path_string());
         let env: Vec<(&str, &str)> = toolchain
             .as_deref()
             .map_or_default(|tc| vec![("ELAN_TOOLCHAIN", tc)]);
-        let output = run_command_bounded(&bin, &args, cwd, &env, timeout).await?;
+        let output = run_command_bounded(&program, &args, cwd.as_deref(), &env, timeout).await?;
         Ok(build_lean_report(
             &paths::normalize_string(&target),
             &source,
@@ -189,7 +189,7 @@ pub fn build_lean_report(
     let checked = exit_ok || failure_is_localized(&decls, &diagnostics);
     if diagnostics.is_empty() && !exit_ok && !stderr.trim().is_empty() {
         diagnostics.push(VerifyDiagnostic {
-            message: stderr.trim().to_owned(),
+            message: failure_text(stderr),
             severity: DiagnosticSeverityKind::Error,
             code: Some("lean".to_owned()),
             range: single_line_range(0),
@@ -217,6 +217,18 @@ pub fn lean_audit_source(source: &str) -> String {
         .map(|decl| decl.qualified)
         .collect();
     audited_source(source, &names)
+}
+
+/// What went wrong, without the progress and commands `lake` prints before it.
+fn failure_text(stderr: &str) -> String {
+    let text = stderr.trim();
+    let lines = text.lines().skip_while(|line| !line.starts_with("error:"));
+    let errors = lines.collect::<Vec<_>>().join("\n");
+    if errors.is_empty() {
+        text.to_owned()
+    } else {
+        errors
+    }
 }
 
 /// True when any diagnostic is an error.
